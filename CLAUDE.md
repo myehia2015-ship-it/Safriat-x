@@ -26,6 +26,14 @@ New bookings trigger a fire-and-forget webhook call to a Pipedream endpoint
 Pipedream forwards the message to a WhatsApp group via Green API
 No secrets/API keys are stored in index.html — only the public Pipedream webhook URL is client-side
 Never hardcode Firebase Admin SDK keys or Green API tokens into index.html
+Security Hardening (Nov 2026)
+- Bookings create rule: status must be "جديد" on create, priceValue must be a number 0..50000, id must be a number within the last 7 days, price text must end with " ج.م", name <= 60 chars, car <= 20 chars
+- Admin login uses SESSION persistence (closing the tab ends the admin session) and auto-logs-out after 30 minutes idle
+- New admin passwords must be 12+ characters
+- The WhatsApp webhook payload now includes v:2 and the booking id so the receiver can verify the booking exists and de-duplicate
+- firebase-rules.json is NOT deployed by the hosting workflow - apply it in Firebase Console > Realtime Database > Rules (or `firebase deploy --only database`)
+- sw.js CACHE_NAME must be bumped on every deploy, otherwise clients keep the cached app.js
+
 Security Notes
 Never expose Firebase Admin SDK service account keys anywhere in chat, code, or client-side files
 Anonymous Firebase Auth is used for all first-time visitors (auto sign-in)

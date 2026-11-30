@@ -890,6 +890,8 @@ function notifyWhatsAppNewBooking(booking) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
+      v: 2,
+      id: booking.id,
       name: booking.name,
       phone: booking.phone,
       pickupAddress: booking.pickupAddress,
@@ -1178,7 +1180,10 @@ function submitAdminLogin() {
   btn.disabled = true;
   btn.textContent = '⏳ جاري الدخول...';
 
-  auth.signInWithEmailAndPassword(email, pass)
+  // جلسة الأدمن تفضل للتاب الحالي بس - أول ما التاب يتقفل، لازم يدخل تاني
+  auth.setPersistence(firebase.auth.Auth.Persistence.SESSION)
+    .catch((e) => console.error('setPersistence error:', e))
+    .then(() => auth.signInWithEmailAndPassword(email, pass))
     .then((cred) => refreshCurrentRole(cred.user))
     .then((role) => {
       btn.disabled = false;
@@ -1212,7 +1217,27 @@ function adminLogout() {
   });
 }
 
+// قفل تلقائي للوحة الأدمن بعد 30 دقيقة من غير أي نشاط
+const ADMIN_IDLE_MS = 30 * 60 * 1000;
+let __adminIdleTimer = null;
+function resetAdminIdle() {
+  if (__adminIdleTimer) clearTimeout(__adminIdleTimer);
+  __adminIdleTimer = setTimeout(() => {
+    if (!isAdminAuthed()) return;
+    showToast('🔒 تم تسجيل الخروج تلقائيًا لعدم النشاط');
+    adminLogout();
+  }, ADMIN_IDLE_MS);
+}
+function stopAdminIdle() {
+  if (__adminIdleTimer) clearTimeout(__adminIdleTimer);
+  __adminIdleTimer = null;
+}
+['pointerdown', 'keydown', 'touchstart'].forEach((ev) =>
+  document.addEventListener(ev, () => { if (__adminIdleTimer) resetAdminIdle(); }, true)
+);
+
 function enterAdminPanel() {
+  resetAdminIdle();
   document.getElementById('admin-panel').style.display = 'flex';
   const banner = document.getElementById('firebase-status-banner');
   banner.style.display = 'none';
@@ -1268,8 +1293,8 @@ function confirmChangePass() {
     errEl.textContent = '❌ لازم تكون مسجل دخول';
     return;
   }
-  if (!newPass || newPass.length < 6) {
-    errEl.textContent = '⚠️ كلمة السر لازم تكون 6 أحرف على الأقل!';
+  if (!newPass || newPass.length < 12) {
+    errEl.textContent = '⚠️ كلمة السر لازم تكون 12 حرف على الأقل';
     return;
   }
   if (newPass !== confirm) {
@@ -1296,6 +1321,7 @@ function confirmChangePass() {
 }
 
 function closeAdminPanel() {
+  stopAdminIdle();
   document.getElementById('admin-panel').style.display = 'none';
   if (adminBookingsRef) { adminBookingsRef.off(); adminBookingsRef = null; }
   if (adminDriversRef) { adminDriversRef.off(); adminDriversRef = null; }
