@@ -26,6 +26,12 @@ New bookings trigger a fire-and-forget webhook call to a Pipedream endpoint
 Pipedream forwards the message to a WhatsApp group via Green API
 No secrets/API keys are stored in index.html — only the public Pipedream webhook URL is client-side
 Never hardcode Firebase Admin SDK keys or Green API tokens into index.html
+Driver Registration (Nov 2026)
+- Driver self-registration was removed from the app at the owner's request: no signup form, no signup button, no signup code
+- Drivers are added by the admin only (Firebase Console, or the admin panel list which still approves/rejects/deletes existing records)
+- Security rules: the driver role has no access to /bookings (list, single record, or status updates); /drivers can be written by an admin only
+- There is no driver-facing screen in the app
+
 Security Hardening (Nov 2026)
 - Bookings create rule: status must be "جديد" on create, priceValue must be a number 0..50000, id must be a number within the last 7 days, price text must end with " ج.م", name <= 60 chars, car <= 20 chars
 - Admin login uses SESSION persistence (closing the tab ends the admin session) and auto-logs-out after 30 minutes idle

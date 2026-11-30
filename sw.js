@@ -1,5 +1,5 @@
 // Service Worker بسيط لـ سفريات اكس - كاش أساسي للملفات الثابتة
-const CACHE_NAME = 'safariat-x-v2';
+const CACHE_NAME = 'safariat-x-v3';
 const ASSETS = [
   './',
   './index.html',
