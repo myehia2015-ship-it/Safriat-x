@@ -2067,3 +2067,31 @@ if ('serviceWorker' in navigator) {
 }
 
 
+
+
+// ===== خانات النص بـcontenteditable (مع نفس واجهة .value و.focus بتاعة الـinput) =====
+function initEditableFields() {
+  document.querySelectorAll('.sx-edit').forEach(el => {
+    if (el.__sxEdit) return;
+    el.__sxEdit = true;
+    Object.defineProperty(el, 'value', {
+      get() { return el.textContent; },
+      set(v) { el.textContent = v == null ? '' : String(v); }
+    });
+    // لما يتمسح كل الكلام بيفضل <br> وبيخبي الـplaceholder
+    el.addEventListener('input', () => { if (el.textContent === '') el.innerHTML = ''; });
+    // سطر واحد: Enter مبيعملش سطر جديد
+    el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (el.id === 'modal-input') el.blur(); } });
+    el.addEventListener('beforeinput', e => { if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') e.preventDefault(); });
+    // لصق نص عادي بس (من غير تنسيق أو صور)
+    el.addEventListener('paste', e => {
+      e.preventDefault();
+      const t = ((e.clipboardData || window.clipboardData).getData('text') || '').replace(/[\r\n]+/g, ' ');
+      if (document.execCommand) document.execCommand('insertText', false, t);
+      else el.textContent += t;
+    });
+    el.addEventListener('drop', e => e.preventDefault());
+  });
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initEditableFields);
+else initEditableFields();

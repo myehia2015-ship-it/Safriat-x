@@ -212,8 +212,8 @@
         style="width:100%;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:0.85rem 1rem;color:var(--text);font-family:'Cairo',sans-serif;font-size:0.95rem;outline:none;margin-bottom:0.8rem;display:block;">
       <input id="client-phone" type="tel" placeholder="رقم تليفونك" 
         style="width:100%;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:0.85rem 1rem;color:var(--text);font-family:'Cairo',sans-serif;font-size:0.95rem;outline:none;margin-bottom:0.8rem;display:block;">
-      <input id="client-pickup-address" name="sx-pickup-note" type="text" autocomplete="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" placeholder="عنوان الاستلام بالتفصيل (الشارع، رقم العمارة، علامة مميزة)" 
-        style="width:100%;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:0.85rem 1rem;color:var(--text);font-family:'Cairo',sans-serif;font-size:0.95rem;outline:none;margin-bottom:0.8rem;display:block;">
+      <div id="client-pickup-address" class="sx-edit sx-edit-multi" contenteditable="true" role="textbox" aria-multiline="true" aria-label="عنوان الاستلام" data-placeholder="عنوان الاستلام بالتفصيل (الشارع، رقم العمارة، علامة مميزة)" inputmode="text" enterkeyhint="done" autocapitalize="off" autocorrect="off" spellcheck="false"
+        style="width:100%;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:0.85rem 1rem;color:var(--text);font-family:'Cairo',sans-serif;font-size:0.95rem;outline:none;margin-bottom:0.8rem;display:block; min-height:2.9rem;line-height:1.6;"></div>
       <div style="display:flex;gap:0.8rem;margin-bottom:1rem;">
         <div style="flex:1;">
           <label style="font-size:0.75rem;color:var(--muted);margin-bottom:0.3rem;display:block;">تاريخ المشوار</label>
@@ -424,7 +424,7 @@
 <div class="input-modal" id="input-modal" onclick="closeInputModal(event)">
   <div class="input-modal-card">
     <div class="modal-title" id="modal-title">اختار نقطة الانطلاق</div>
-    <input class="modal-input" placeholder="دوّر على أي مكان أو عنوان، أو اختار مدينة..." id="modal-input" name="sx-place-query" type="text" inputmode="search" enterkeyhint="search" oninput="onSearchInput(this.value)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-autocomplete="list">
+    <div class="modal-input sx-edit sx-edit-line" id="modal-input" contenteditable="true" role="searchbox" aria-label="دوّر على مكان" data-placeholder="دوّر على أي مكان أو عنوان، أو اختار مدينة..." inputmode="search" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="onSearchInput(this.value)"></div>
     <div class="modal-suggestions" id="modal-suggestions" style="max-height:280px;overflow-y:auto;">
       <div id="city-list"></div>
       <div id="place-suggestions" style="display:none;"></div>

@@ -518,6 +518,12 @@
 
   .modal-input:focus { border-color: var(--accent); }
 
+  /* خانات مكتوبة بـcontenteditable بدل input: كروم مبيحطش شريط الملء التلقائي (موقع/كارت/مفتاح) عليها */
+  .sx-edit { -webkit-user-select: text; user-select: text; -webkit-tap-highlight-color: transparent; cursor: text; }
+  .sx-edit:empty::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
+  .sx-edit-line { white-space: nowrap; overflow: hidden; line-height: 1.6; min-height: 3rem; box-sizing: border-box; }
+  .sx-edit-multi { white-space: pre-wrap; word-break: break-word; box-sizing: border-box; }
+
   .modal-suggestions { margin-bottom: 1rem; }
 
   .suggestion {
