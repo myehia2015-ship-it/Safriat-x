@@ -1,5 +1,5 @@
 // Service Worker بسيط لـ سفريات اكس - كاش أساسي للملفات الثابتة
-const CACHE_NAME = 'safariat-x-v5';
+const CACHE_NAME = 'safariat-x-v7';
 const ASSETS = [
   './',
   './index.html',
@@ -26,7 +26,9 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   // شبكة أولاً للـ API، كاش للصفحات الثابتة
-  if (event.request.url.includes('firebase') || event.request.url.includes('gstatic') || event.request.method !== 'GET') {
+  if (event.request.url.includes('firebase') || event.request.url.includes('gstatic') ||
+      event.request.url.includes('tiles.openfreemap.org') || event.request.url.includes('photon.komoot.io') ||
+      event.request.method !== 'GET') {
     return; // سيب الشبكة تتعامل
   }
   event.respondWith(

@@ -98,6 +98,12 @@ function handleLogoTap() {
 }
 
 // MAP INIT
+// خرائط MapLibre GL بستايل OpenFreeMap: مجانية للاستخدام التجاري، من غير مفتاح
+// ولا حساب ولا كارت. البحث من Photon (بحث عن أي مكان/عنوان فوق بيانات OpenStreetMap).
+const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+const PHOTON_URL = 'https://photon.komoot.io/api/';
+// حدود مصر (غرب-جنوب-شرق-شمال) عشان البحث ميرجعش أماكن بره البلد
+const EG_BBOX = '24.5,22.0,36.9,31.7';
 let map, userMarker;
 let currentInput = 'to';
 let selectedLocation = '';
@@ -109,32 +115,126 @@ const CAR_RATES = {
   '14 راكب':  { short: 12,  long: 12 },
 };
 
+// Init main map (MapLibre GL + OpenFreeMap - مجاني، من غير مفتاح ولا حساب)
+let mapInitStarted = false;
+let mapsReady = false;
+
 // Init main map
 let fromMarker = null;
 let destMarkerGlobal = null;
 let userLat = 30.0444, userLng = 31.2357;
+let fromMapPickCoords = null; // إحداثيات الانطلاق لو اتحددت ببحث أو بدبوس على الخريطة
+let fromGovHint = null;       // المحافظة اللي المكان تابع ليها (لو اسمه مش في القايمة)
+let destGovHint = null;
+
+function addMapMarker(lat, lng, title) {
+  if (!map) return null;
+  const el = document.createElement('div');
+  el.style.cssText = 'width:18px;height:18px;background:#2f78c4;border-radius:50%;border:3px solid #fff;box-shadow:0 0 12px rgba(47,120,196,0.8);cursor:pointer;';
+  if (title) el.title = title;
+  return new maplibregl.Marker({ element: el, anchor: 'center' })
+    .setLngLat([lng, lat])
+    .addTo(map);
+}
+
+function removeMarker(m) {
+  if (m) { try { m.remove(); } catch (e) {} }
+}
+
+function setMapView(lat, lng, zoom) {
+  if (!map) return;
+  if (zoom) map.jumpTo({ center: [lng, lat], zoom: zoom });
+  else map.jumpTo({ center: [lng, lat] });
+}
+
+function fitTwoPoints(lat1, lng1, lat2, lng2) {
+  if (!map) return;
+  const b = new maplibregl.LngLatBounds([lng1, lat1], [lng1, lat1]);
+  b.extend([lng2, lat2]);
+  map.fitBounds(b, { padding: { top: 120, bottom: 40, left: 40, right: 40 }, maxZoom: 14 });
+}
+
+let activePopup = null;
+function markerPopup(marker, html) {
+  if (!map || !marker) return;
+  if (activePopup) { try { activePopup.remove(); } catch (e) {} }
+  activePopup = new maplibregl.Popup({ offset: 16, closeButton: false, className: 'sx-popup', maxWidth: '230px' })
+    .setLngLat(marker.getLngLat())
+    .setHTML(html)
+    .addTo(map);
+}
+
+// الخريطة بتكتب الاسم بالإنجليزي والعربي مع بعض (Cairo القاهرة). بنخليها بالعربي بس
+function localizeMapLabels() {
+  if (!map) return;
+  try {
+    map.getStyle().layers.forEach(l => {
+      if (l.type !== 'symbol' || !l.layout) return;
+      if (!JSON.stringify(l.layout['text-field'] || '').includes('name:nonlatin')) return;
+      map.setLayoutProperty(l.id, 'text-field', ['coalesce', ['get', 'name:nonlatin'], ['get', 'name']]);
+    });
+  } catch (e) { console.warn('label localize failed', e); }
+}
+
+// لو الخريطة مش اتحملت (متصفح قديم من غير WebGL أو شبكة): الصفحة تكمل شغل عادي
+function showMapFallback() {
+  mapsReady = false;
+  const el = document.getElementById('map');
+  if (el) {
+    el.innerHTML = '<div style="height:100%;display:flex;align-items:center;justify-content:center;padding:1.5rem;text-align:center;color:#eee;background:#1a1a1a;font-size:0.9rem;line-height:1.7;">الخريطة مش متاحة دلوقتي<br>تقدر تختار وجهتك من القايمة عادي</div>';
+  }
+}
 
 function initMap() {
-  map = L.map('map', { zoomControl: false, attributionControl: false }).setView([30.0444, 31.2357], 13);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+  if (mapInitStarted) return;
+  mapInitStarted = true;
 
   document.getElementById('location-text').textContent = '📡 جاري تحديد موقعك...';
   document.getElementById('from-text').textContent = 'جاري تحديد موقعك...';
 
+  try {
+    if (!window.maplibregl) throw new Error('maplibre not loaded');
+    // بلجن RTL: من غيره أسماء الأماكن العربي بتظهر حروفها معكوسة على الخريطة.
+    // بلجن مجاني من jsDelivr (من غير مفتاح). لو مااتحملش الخريطة تفضل شغالة والحجز عادي.
+    try {
+      if (maplibregl.getRTLTextPluginStatus() === 'unavailable') {
+        maplibregl.setRTLTextPlugin('https://cdn.jsdelivr.net/npm/@mapbox/mapbox-gl-rtl-text@0.2.3/mapbox-gl-rtl-text.min.js', true);
+      }
+    } catch (e) { console.warn('rtl plugin not set', e); }
+    map = new maplibregl.Map({
+      container: 'map',
+      style: MAP_STYLE_URL,
+      center: [userLng, userLat],
+      zoom: 12,
+      attributionControl: { compact: true },
+      dragRotate: false,
+      pitchWithRotate: false,
+      touchPitch: false
+    });
+    map.touchZoomRotate.disableRotation();
+    map.keyboard.disableRotation();
+    // الهيدر فوق الخريطة: بندفع مركز الخريطة لتحت شوية عشان الدبابيس
+    // والكلام اللي فوقها ميروحش تحت الهيدر
+    map.setPadding({ top: 110, bottom: 10, left: 20, right: 20 });
+    map.on('style.load', localizeMapLabels);
+    mapsReady = true;
+  } catch (e) {
+    console.error('Map init error:', e);
+    showMapFallback();
+  }
+  startGeolocation();
+}
+
+function startGeolocation() {
   if (navigator.geolocation) {
     navigator.geolocation.getCurrentPosition(pos => {
       userLat = pos.coords.latitude;
       userLng = pos.coords.longitude;
-      map.setView([userLat, userLng], 15);
+      setMapView(userLat, userLng, 15);
 
       const nearest = getNearestGov(userLat, userLng);
-      if (fromMarker) map.removeLayer(fromMarker);
-      fromMarker = L.marker([userLat, userLng], { icon: makeFromIcon() }).addTo(map);
-      fromMarker.bindPopup(`<b>📍 موقعك: ${nearest}</b><br><br>
-        <button onclick="openGoogleMaps(${userLat},${userLng})"
-          style="background:#2f78c4;color:white;border:none;padding:6px 12px;border-radius:8px;cursor:pointer;font-family:Cairo,sans-serif;font-size:13px;width:100%">
-          🗺️ افتح في Google Maps
-        </button>`).openPopup();
+      removeMarker(fromMarker);
+      fromMarker = addMapMarker(userLat, userLng, 'موقعك');
 
       document.getElementById('location-text').textContent = '📍 ' + nearest;
       document.getElementById('from-text').textContent = nearest;
@@ -203,26 +303,19 @@ function useGPSForFrom() {
     document.getElementById('from-text').style.color = 'var(--text)';
     document.getElementById('from-gps-icon').textContent = '✓';
     document.getElementById('location-text').textContent = '📍 ' + nearest;
-    if (fromMarker) map.removeLayer(fromMarker);
-    fromMarker = L.marker([userLat, userLng], { icon: makeFromIcon() }).addTo(map);
-    fromMarker.bindPopup(`<b>📍 موقعك: ${nearest}</b><br><br>
+    removeMarker(fromMarker);
+    fromMarker = addMapMarker(userLat, userLng, 'موقعك');
+    markerPopup(fromMarker, `<b>📍 موقعك: ${nearest}</b><br><br>
       <button onclick="openGoogleMaps(${userLat},${userLng})"
-        style="background:#2f78c4;color:white;border:none;padding:6px 12px;border-radius:8px;cursor:pointer;font-family:Cairo,sans-serif;font-size:13px;width:100%">
-        🗺️ افتح في Google Maps
+        class="gmap-btn">
+        افتح في Google Maps
       </button>`);
-    map.setView([userLat, userLng], 15);
+    setMapView(userLat, userLng, 15);
     autoCalcPrice();
     showToast('✅ تم تحديد موقعك: ' + nearest);
   }, () => {
     showToast('❌ مقدرناش نحدد موقعك، اختاره بنفسك');
   }, { enableHighAccuracy: true, timeout: 8000 });
-}
-
-function makeFromIcon() {
-  return L.divIcon({
-    html: `<div style="width:18px;height:18px;background:#2f78c4;border-radius:50%;border:3px solid white;box-shadow:0 0 12px rgba(47,120,196,0.8)"></div>`,
-    iconSize: [18, 18], iconAnchor: [9, 9]
-  });
 }
 
 // وضع "ظبط نقطة الانطلاق بدقة": بيثبت دبوس في نص الخريطة والمستخدم بيحرك الخريطة تحته
@@ -231,17 +324,18 @@ let fineTuneMode = false;
 const FT_ICON_CROSS = '<svg style="color:#0f766e" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
 const FT_ICON_CHECK = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
 function toggleFineTune() {
+  if (!map) { showToast('⚠️ الخريطة لسه بتحمّل، استنى لحظة'); return; }
   const pin = document.getElementById('center-pin');
   const btn = document.getElementById('fine-tune-btn');
   fineTuneMode = !fineTuneMode;
 
   if (fineTuneMode) {
-    if (fromMarker) { map.removeLayer(fromMarker); fromMarker = null; }
+    { removeMarker(fromMarker); fromMarker = null; }
     pin.classList.add('active');
     btn.innerHTML = FT_ICON_CHECK;
     btn.classList.add('active');
     btn.setAttribute('aria-label', 'تأكيد نقطة الانطلاق');
-    map.setView([userLat, userLng], 17);
+    setMapView(userLat, userLng, 17);
     map.on('movestart', onFineTuneMoveStart);
     map.on('moveend', onFineTuneMoveEnd);
     showToast('📍 حرّك الخريطة عشان تظبط نقطة الانطلاق بالظبط');
@@ -259,7 +353,7 @@ function toggleFineTune() {
     document.getElementById('from-gps-icon').textContent = '✓';
     document.getElementById('location-text').textContent = '📍 ' + nearest;
 
-    fromMarker = L.marker([userLat, userLng], { icon: makeFromIcon() }).addTo(map);
+    fromMarker = addMapMarker(userLat, userLng, 'موقعك');
     btn.innerHTML = FT_ICON_CROSS;
     btn.classList.remove('active');
     btn.setAttribute('aria-label', 'ظبط نقطة الانطلاق بدقة');
@@ -270,27 +364,20 @@ function toggleFineTune() {
 function onFineTuneMoveStart() { document.getElementById('center-pin').classList.add('dragging'); }
 function onFineTuneMoveEnd() { document.getElementById('center-pin').classList.remove('dragging'); }
 
-function makeDestIcon() {
-  return L.divIcon({
-    html: `<div style="width:18px;height:18px;background:#2f78c4;border-radius:50%;border:3px solid white;box-shadow:0 0 12px rgba(47,120,196,0.8)"></div>`,
-    iconSize: [18, 18], iconAnchor: [9, 9]
-  });
-}
-
 function centerMapOnGov(name) {
   const coords = placeCoords(name);
   if (!map || !coords) return;
 
-  if (fromMarker) map.removeLayer(fromMarker);
-  fromMarker = L.marker(coords, { icon: makeFromIcon() }).addTo(map);
-  fromMarker.bindPopup(`
+  removeMarker(fromMarker);
+  fromMarker = addMapMarker(coords[0], coords[1], name);
+  markerPopup(fromMarker, `
     <b>📍 الانطلاق: ${name}</b><br><br>
     <button onclick="openGoogleMaps(${coords[0]},${coords[1]},'${name}')" 
-      style="background:#2f78c4;color:white;border:none;padding:6px 12px;border-radius:8px;cursor:pointer;font-family:Cairo,sans-serif;font-size:13px;width:100%">
-      🗺️ افتح في Google Maps
+      class="gmap-btn">
+      افتح في Google Maps
     </button>
-  `).openPopup();
-  map.setView(coords, 9);
+  `);
+  setMapView(coords[0], coords[1], 9);
   userLat = coords[0];
   userLng = coords[1];
 }
@@ -299,21 +386,20 @@ function showBothMarkers(toName) {
   const destCoords = placeCoords(toName);
   if (!map || !destCoords) return;
 
-  if (destMarkerGlobal) map.removeLayer(destMarkerGlobal);
-  destMarkerGlobal = L.marker(destCoords, { icon: makeDestIcon() }).addTo(map);
-  destMarkerGlobal.bindPopup(`
+  removeMarker(destMarkerGlobal);
+  destMarkerGlobal = addMapMarker(destCoords[0], destCoords[1], toName);
+  markerPopup(destMarkerGlobal, `
     <b>🎯 الوجهة: ${toName}</b><br><br>
     <button onclick="openGoogleMaps(${destCoords[0]},${destCoords[1]},'${toName}')"
-      style="background:#2f78c4;color:white;border:none;padding:6px 12px;border-radius:8px;cursor:pointer;font-family:Cairo,sans-serif;font-size:13px;width:100%">
-      🗺️ افتح في Google Maps
+      class="gmap-btn">
+      افتح في Google Maps
     </button>
-  `).openPopup();
+  `);
 
   if (userLat && userLng) {
-    const bounds = L.latLngBounds([[userLat, userLng], destCoords]);
-    map.fitBounds(bounds, { padding: [80, 80] });
+    fitTwoPoints(userLat, userLng, destCoords[0], destCoords[1]);
   } else {
-    map.setView(destCoords, 9);
+    setMapView(destCoords[0], destCoords[1], 9);
   }
 }
 
@@ -551,6 +637,11 @@ function placeCoords(name) {
   return cityCoords[name] || govCoords[name] || null;
 }
 
+function coordsOf(name) {
+  const c = placeCoords(name);
+  return c ? { lat: c[0], lng: c[1] } : null;
+}
+
 // توحيد شكل الحروف العربي عشان البحث يلاقي "الاسكندريه" و"الإسكندرية" و"طنطا"
 function normAr(s) {
   return (s || '').replace(/[\u064B-\u0652\u0640]/g, '')
@@ -591,10 +682,18 @@ function autoCalcPrice() {
   let km = getDistance(from, to);
 
   if (km === null || km === undefined) {
-    // الوجهة ممكن تكون اتحددت من الخريطة باسم مش موجود في جدول المحافظات:
-    // نحسب المسافة من الإحداثيات بدل ما نخفي كارت السعر ونمنع الحجز
-    if (destMapPickCoords && userLat && userLng) {
-      km = Math.round(calcRealDistance(userLat, userLng, destMapPickCoords.lat, destMapPickCoords.lng) * ROAD_FACTOR);
+    // مكان مش في جدول المحافظات (بحث أو دبوس على الخريطة)
+    const a = fromMapPickCoords || (userLat && userLng ? { lat: userLat, lng: userLng } : null);
+    const b = destMapPickCoords || coordsOf(to);
+    // بين محافظتين مختلفتين: مسافة الجدول (زي السعر المنشور).
+    // جوه نفس المحافظة: المسافة الحقيقية من الإحداثيات.
+    const aKey = fromMapPickCoords ? (fromGovHint || from) : from;
+    const bKey = destMapPickCoords ? (destGovHint || to) : to;
+    const tableKm = (aKey && bKey) ? getDistance(aKey, bKey) : null;
+    if (tableKm) {
+      km = tableKm;
+    } else if (a && b) {
+      km = Math.round(calcRealDistance(a.lat, a.lng, b.lat, b.lng) * ROAD_FACTOR);
     } else {
       priceCard.style.display = 'none';
       lastComputedPriceValue = null;
@@ -712,11 +811,14 @@ function selectLocation(loc) {
   if (isFrom) {
     document.getElementById('from-text').textContent = loc;
     document.getElementById('from-text').style.color = 'var(--text)';
+    fromMapPickCoords = null; // نقطة انطلاق من القايمة
+    fromGovHint = null;
     centerMapOnGov(loc);
   } else {
     document.getElementById('to-text').textContent = loc;
     document.getElementById('to-text').style.color = 'var(--text)';
     destMapPickCoords = null; // وجهة من القائمة - ملهاش علاقة بأي اختيار سابق من الخريطة
+    destGovHint = null;
     showBothMarkers(loc);
   }
 
@@ -745,6 +847,7 @@ let mapPickMode = null;
 let mapClickHandler = null;
 
 function startMapPick(type) {
+  if (!map) { showToast('⚠️ الخريطة لسه بتحمّل، استنى لحظة أو اختار من القايمة'); return; }
   mapPickMode = type;
   document.getElementById('map-pick-bar').style.display = 'block';
   document.getElementById('map-pick-bar').innerHTML = `
@@ -756,11 +859,10 @@ function startMapPick(type) {
 
   if (mapClickHandler) map.off('click', mapClickHandler);
   mapClickHandler = function(e) {
-    const { lat, lng } = e.latlng;
-    handleMapClick(lat, lng);
+    handleMapClick(e.lngLat.lat, e.lngLat.lng);
   };
   map.on('click', mapClickHandler);
-  map.getContainer().style.cursor = 'crosshair';
+  map.getCanvas().style.cursor = 'crosshair';
 }
 
 // لو النقطة اللي اتضغطت واقعة جوه مدينة أو محافظة موجودة في القايمة، بنرجع اسمها
@@ -794,16 +896,18 @@ function handleMapClick(lat, lng) {
         document.getElementById('from-text').textContent = placeName;
         document.getElementById('from-text').style.color = 'var(--text)';
 
-        if (fromMarker) map.removeLayer(fromMarker);
-        fromMarker = L.marker([lat, lng], { icon: makeFromIcon() }).addTo(map);
-        fromMarker.bindPopup(`
-          <b>📍 الانطلاق</b><br>${placeName}<br><br>
+        removeMarker(fromMarker);
+        fromMarker = addMapMarker(lat, lng, placeName);
+        markerPopup(fromMarker, `
+          <b>الانطلاق</b><br>${placeName}<br><br>
           <button onclick="openGoogleMaps(${lat},${lng})"
-            style="background:#2f78c4;color:white;border:none;padding:6px 12px;border-radius:8px;cursor:pointer;font-size:13px;width:100%">
-            🗺️ افتح في Google Maps
+            class="gmap-btn">
+            افتح في Google Maps
           </button>
-        `).openPopup();
+        `);
         userLat = lat; userLng = lng;
+        fromMapPickCoords = known ? null : { lat: lat, lng: lng };
+        fromGovHint = known ? null : resolveGov(lat, lng);
         autoCalcPrice();
 
       } else {
@@ -811,19 +915,20 @@ function handleMapClick(lat, lng) {
         document.getElementById('to-text').style.color = 'var(--text)';
         // مكان معروف في القايمة: سعره من الجدول. مكان تاني: السعر بالمسافة من الإحداثيات
         destMapPickCoords = known ? null : { lat, lng };
+        destGovHint = known ? null : resolveGov(lat, lng);
 
-        if (destMarkerGlobal) map.removeLayer(destMarkerGlobal);
-        destMarkerGlobal = L.marker([lat, lng], { icon: makeDestIcon() }).addTo(map);
-        destMarkerGlobal.bindPopup(`
-          <b>🎯 الوجهة</b><br>${placeName}<br><br>
+        removeMarker(destMarkerGlobal);
+        destMarkerGlobal = addMapMarker(lat, lng, placeName);
+        markerPopup(destMarkerGlobal, `
+          <b>الوجهة</b><br>${placeName}<br><br>
           <button onclick="openGoogleMaps(${lat},${lng})"
-            style="background:#2f78c4;color:white;border:none;padding:6px 12px;border-radius:8px;cursor:pointer;font-size:13px;width:100%">
-            🗺️ افتح في Google Maps
+            class="gmap-btn">
+            افتح في Google Maps
           </button>
-        `).openPopup();
+        `);
 
         if (userLat && userLng) {
-          map.fitBounds(L.latLngBounds([[userLat, userLng], [lat, lng]]), { padding: [80, 80] });
+          fitTwoPoints(userLat, userLng, lat, lng);
         }
         autoCalcPrice();
       }
@@ -850,7 +955,7 @@ function cancelMapPick() {
   mapClickHandler = null;
   mapPickMode = null;
   document.getElementById('map-pick-bar').style.display = 'none';
-  map.getContainer().style.cursor = '';
+  if (map) map.getCanvas().style.cursor = '';
 }
 
 function calcRealDistance(lat1, lng1, lat2, lng2) {
@@ -875,6 +980,7 @@ function confirmLocation() {
       document.getElementById('to-text').textContent = val;
       document.getElementById('to-text').style.color = 'var(--text)';
       destMapPickCoords = null; // وجهة من القائمة - ملهاش علاقة بأي اختيار سابق من الخريطة
+      destGovHint = null;
       showBothMarkers(val);
     }
     autoCalcPrice();
@@ -899,13 +1005,175 @@ function renderCitySuggestions() {
 function filterSuggestions(val) {
   const q = normAr(val);
   document.querySelectorAll('.suggestion').forEach(s => {
+    if (s.closest('#place-suggestions')) return; // نتايج البحث الخارجي بتترسم لوحدها
     const t = s.querySelector('.sug-text');
     const hay = normAr(t ? t.textContent : '');
     s.style.display = (!q || hay.indexOf(q) !== -1) ? 'flex' : 'none';
   });
   document.querySelectorAll('.sug-group').forEach(g => {
+    if (g.closest('#place-suggestions')) return;
     g.style.display = q ? 'none' : 'block';
   });
+  if (!q) clearPlaceSuggestions();
+}
+
+// ===== بحث عن أي مكان أو عنوان (Photon فوق بيانات OpenStreetMap) =====
+// قايمة المدن المحلية فوق بتفضل الأول عشان سعرها من الجدول بالظبط.
+let placeResults = [];
+let searchSeq = 0;
+let searchTimer = null;
+
+function escHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
+
+function clearPlaceSuggestions() {
+  const box = document.getElementById('place-suggestions');
+  if (box) { box.innerHTML = ''; box.style.display = 'none'; }
+  placeResults = [];
+  searchSeq++;
+}
+
+function onSearchInput(val) {
+  filterSuggestions(val);
+  if (searchTimer) clearTimeout(searchTimer);
+  const q = (val || '').trim();
+  if (q.length < 2) { clearPlaceSuggestions(); return; }
+  searchTimer = setTimeout(() => searchPlaces(q), 400);
+}
+
+function placeTitle(p) {
+  if (p.name) return p.name;
+  if (p.street) return [p.street, p.housenumber].filter(Boolean).join(' ');
+  return p.city || p.district || p.state || p.country || '';
+}
+
+function placeSubtitle(p) {
+  const parts = [];
+  const street = [p.street, p.housenumber].filter(Boolean).join(' ');
+  if (street && street !== p.name) parts.push(street);
+  if (p.district && p.district !== p.name) parts.push(p.district);
+  if (p.city && p.city !== p.name) parts.push(p.city);
+  if (p.state && p.state !== p.city) parts.push(p.state);
+  return parts.join('، ');
+}
+
+async function searchPlaces(q) {
+  const box = document.getElementById('place-suggestions');
+  if (!box) return;
+  const seq = ++searchSeq;
+  try {
+    const url = PHOTON_URL + '?q=' + encodeURIComponent(q) +
+      '&limit=8&lat=' + userLat + '&lon=' + userLng +
+      '&location_bias_scale=0.5&bbox=' + EG_BBOX + '&lang=default';
+    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error('search ' + res.status);
+    const data = await res.json();
+    if (seq !== searchSeq) return;
+    renderPlaceSuggestions(data.features || []);
+  } catch (err) {
+    console.error('Place search error:', err);
+    if (seq === searchSeq) clearPlaceSuggestions();
+  }
+}
+
+function renderPlaceSuggestions(list) {
+  const box = document.getElementById('place-suggestions');
+  if (!box) return;
+  placeResults = list.filter(f => f.geometry && f.geometry.coordinates &&
+    (!f.properties.countrycode || f.properties.countrycode === 'EG')).slice(0, 6);
+  if (!placeResults.length) { box.innerHTML = ''; box.style.display = 'none'; return; }
+  box.innerHTML = '<div class="sug-group">أي مكان أو عنوان</div>' +
+    placeResults.map((f, i) => {
+      const p = f.properties || {};
+      return '<div class="suggestion" onclick="pickPlaceSuggestion(' + i + ')">' +
+        '<span class="sug-icon">🔎</span><div>' +
+        '<div class="sug-text">' + escHtml(placeTitle(p)) + '</div>' +
+        '<div class="sug-sub">' + escHtml(placeSubtitle(p)) + '</div>' +
+        '</div></div>';
+    }).join('');
+  box.style.display = 'block';
+}
+
+// أقرب محافظة لمكان مش في القايمة - عشان سعر المشاوير بين المحافظات يفضل زي ما هو منشور
+function resolveGov(lat, lng) {
+  let near = null, minD = Infinity;
+  for (const name in govCoords) {
+    if (name.indexOf('مطار') !== -1) continue; // المطارات مش محافظات
+    const c = govCoords[name];
+    const d = calcRealDistance(lat, lng, c[0], c[1]);
+    if (d < minD) { minD = d; near = name; }
+  }
+  return near;
+}
+
+// المحافظة من بيانات المكان نفسها الأول (state/city)، وبعدين أقرب محافظة بالمسافة
+function govFromProps(props, lat, lng) {
+  const cands = [props && props.state, props && props.county, props && props.city];
+  for (let i = 0; i < cands.length; i++) {
+    const k = knownPlace(cands[i]);
+    if (k && (govCoords[k] || distances[k])) return k;
+  }
+  return resolveGov(lat, lng);
+}
+
+// بنحول اسم المكان لاسم مدينة في الجدول لو أمكن (تطابق كامل، أو أقرب مدينة في حدود 8 كم)
+// عشان سعره يفضل زي المنشور. مش بنطابق على العنوان كله عشان عنوان فيه "القاهرة"
+// زي "التجمع الخامس، القاهرة الجديدة" ميتحسبش القاهرة.
+function resolveKnownPlace(name, lat, lng) {
+  const direct = knownPlace(name);
+  if (direct) return direct;
+
+  const candidates = cities.map(c => c.n).filter(n => n.indexOf('مطار') === -1);
+  let near = null, minD = 8;
+  for (let i = 0; i < candidates.length; i++) {
+    const c = placeCoords(candidates[i]);
+    if (!c) continue;
+    const d = calcRealDistance(lat, lng, c[0], c[1]);
+    if (d < minD) { minD = d; near = candidates[i]; }
+  }
+  return near;
+}
+
+function pickPlaceSuggestion(idx) {
+  const f = placeResults[idx];
+  if (!f) return;
+  const p = f.properties || {};
+  const c = f.geometry.coordinates;
+  applyPickedPlace(placeTitle(p), placeSubtitle(p), c[1], c[0], p);
+}
+
+function applyPickedPlace(rawName, sub, lat, lng, props) {
+  const known = resolveKnownPlace(rawName, lat, lng);
+  const label = known || rawName || sub || (lat.toFixed(4) + ', ' + lng.toFixed(4));
+
+  if (currentInput === 'from') {
+    document.getElementById('from-text').textContent = label;
+    document.getElementById('from-text').style.color = 'var(--text)';
+    document.getElementById('from-gps-icon').textContent = '✓';
+    fromMapPickCoords = known ? null : { lat: lat, lng: lng };
+    fromGovHint = known ? null : govFromProps(props, lat, lng);
+    userLat = lat; userLng = lng;
+    removeMarker(fromMarker);
+    fromMarker = addMapMarker(lat, lng, label);
+    setMapView(lat, lng, 15);
+  } else {
+    document.getElementById('to-text').textContent = label;
+    document.getElementById('to-text').style.color = 'var(--text)';
+    destMapPickCoords = known ? null : { lat: lat, lng: lng };
+    destGovHint = known ? null : govFromProps(props, lat, lng);
+    removeMarker(destMarkerGlobal);
+    destMarkerGlobal = addMapMarker(lat, lng, label);
+    fitTwoPoints(userLat, userLng, lat, lng);
+  }
+
+  autoCalcPrice();
+  document.getElementById('input-modal').classList.remove('visible');
+  document.getElementById('modal-input').value = '';
+  clearPlaceSuggestions();
+  showToast('✅ ' + label);
 }
 
 // ========== BOOKINGS (Firebase + localStorage fallback) ==========

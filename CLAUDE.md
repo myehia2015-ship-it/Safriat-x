@@ -40,6 +40,15 @@ Security Hardening (Nov 2026)
 - firebase-rules.json is NOT deployed by the hosting workflow - apply it in Firebase Console > Realtime Database > Rules (or `firebase deploy --only database`)
 - sw.js CACHE_NAME must be bumped on every deploy, otherwise clients keep the cached app.js
 
+Maps (Dec 2026)
+- الخريطة MapLibre GL بستايل OpenFreeMap (بيانات OpenStreetMap): مجانية للاستخدام التجاري، من غير مفتاح ولا حساب ولا كارت
+- البحث في مودال الوجهة/الانطلاق بيدور في قايمة المدن المحلية الأول (سعرها من الجدول بالظبط)، وبعدين في Photon لأي مكان أو عنوان
+- Photon خدمة عامة مجانية: بتتحمل استخدام معقول بس ومفيش ضمان توفر. لو الترافيك كبر، الحل تشغيل نسخة خاصة (الكود مفتوح)
+- أي مكان مش من القايمة: بين محافظتين → مسافة الجدول المنشورة؛ جوه نفس المحافظة → المسافة الحقيقية × ROAD_FACTOR
+- زرار دبوس جنب خانة الوجهة بيفتح وضع "حدد على الخريطة" على طول
+- لو الخريطة مش اتحملت (متصفح من غير WebGL أو شبكة)، الصفحة بتكمل شغل: اختيار المدينة والسعر والحجز كلهم شغالين
+- reverse geocoding للدبوس على الخريطة لسه على Nominatim (مجاني)
+
 Security Notes
 Never expose Firebase Admin SDK service account keys anywhere in chat, code, or client-side files
 Anonymous Firebase Auth is used for all first-time visitors (auto sign-in)
