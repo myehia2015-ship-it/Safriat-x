@@ -130,7 +130,7 @@
   #screen-home { padding-top: 0; }
 
   #map {
-    height: 34vh; min-height: 220px; width: 100%;
+    height: var(--map-h, 34vh); min-height: 170px; width: 100%;
   }
 
   /* زرار الدبوس جنب خانة الوجهة - يحدد الوجهة على الخريطة على طول */
@@ -177,7 +177,7 @@
 
   .map-overlay {
     position: absolute; top: 0; left: 0; right: 0;
-    height: 34vh; min-height: 220px; pointer-events: none; z-index: 10;
+    height: var(--map-h, 34vh); min-height: 170px; pointer-events: none; z-index: 10;
     background: linear-gradient(180deg, rgba(255,255,255,0.5) 0%, transparent 30%, transparent 80%, rgba(255,255,255,0.6) 100%);
   }
 
@@ -197,7 +197,7 @@
 
   /* PIN مثبت في نص الخريطة - بيتحرك الخريطة تحته لما المستخدم يظبط نقطة الانطلاق بدقة */
   .center-pin {
-    position: absolute; top: calc(max(34vh, 220px) / 2 + 30px); left: 50%;
+    position: absolute; top: calc(max(var(--map-h, 34vh), 170px) / 2 + 24px); left: 50%;
     transform: translate(-50%, -100%);
     z-index: 15; font-size: 2.2rem; color: var(--accent);
     display: none; pointer-events: none;
@@ -224,7 +224,7 @@
     margin-top: -1.5rem;
     position: relative; z-index: 30;
     padding: 1.5rem 1.2rem;
-    min-height: calc(66vh + 1.5rem);
+    min-height: 0;
   }
 
   .drag-handle {
@@ -524,7 +524,7 @@
   .sx-edit-line { white-space: nowrap; overflow: hidden; line-height: 1.6; min-height: 3rem; box-sizing: border-box; }
   .sx-edit-multi { white-space: pre-wrap; word-break: break-word; box-sizing: border-box; }
 
-  .modal-suggestions { margin-bottom: 1rem; }
+  .modal-suggestions { margin-bottom: 1rem; max-height: 55vh; }
 
   .suggestion {
     display: flex; align-items: center; gap: 0.8rem;
@@ -593,3 +593,13 @@
 
   .car-type-icon { display: flex; align-items: center; justify-content: center; }
   .sum-label { display: inline-flex; align-items: center; gap: 0.35rem; }
+
+
+  /* شاشات قصيرة: نضغط المسافات شوية عشان العربيات التلاتة وزرار الحجز يظهروا */
+  @media (max-height: 800px) {
+    .booking-card { padding-top: 1rem; padding-bottom: 1rem; }
+    .drag-handle { margin-bottom: 0.4rem; }
+    .section-title { margin: 0.4rem 0 0.4rem; }
+    .input-row { padding-top: 0.55rem; padding-bottom: 0.55rem; }
+    .car-type { padding-top: 0.45rem; padding-bottom: 0.45rem; }
+  }

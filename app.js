@@ -215,7 +215,7 @@ function initMap() {
     map.keyboard.disableRotation();
     // الهيدر فوق الخريطة: بندفع مركز الخريطة لتحت شوية عشان الدبابيس
     // والكلام اللي فوقها ميروحش تحت الهيدر
-    map.setPadding({ top: 70, bottom: 10, left: 20, right: 20 });
+    map.setPadding({ top: 56, bottom: 10, left: 20, right: 20 });
     map.on('style.load', localizeMapLabels);
     mapsReady = true;
   } catch (e) {
@@ -771,6 +771,8 @@ function ensurePinRow(type) {
   const box = document.getElementById('modal-suggestions');
   if (!box) return;
   let row = document.getElementById('map-pick-suggestion');
+  // الوجهة: زرار الدبوس جنب الخانة بيعمل نفس الشغلة، فبنشيل الكارت الأخضر
+  if (type === 'to') { if (row) row.remove(); return; }
   if (!row) {
     row = document.createElement('div');
     row.id = 'map-pick-suggestion';
@@ -2095,3 +2097,36 @@ function initEditableFields() {
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initEditableFields);
 else initEditableFields();
+
+
+// ===== مقاس الخريطة على حسب طول الشاشة: لوحة الحجز تتعرض كاملة (العربيات التلاتة وزرار الحجز) =====
+let fitHomeTimer = null;
+function fitHomeLayout() {
+  const home = document.getElementById('screen-home');
+  const card = document.querySelector('#screen-home .booking-card');
+  if (!home || !card || !home.classList.contains('active')) return;
+  const modals = ['input-modal', 'client-modal'];
+  if (modals.some(id => { const m = document.getElementById(id); return m && m.classList.contains('visible'); })) return;
+  const vh = window.innerHeight;
+  const priceCard = document.getElementById('price-card');
+  const reserve = (priceCard && priceCard.style.display === 'none') ? 100 : 0; // مكان كارت السعر قبل ما يظهر
+  const need = card.offsetHeight + reserve - 24; // 24 = تداخل اللوحة على الخريطة
+  if (card.offsetHeight < 50) return;
+  const h = Math.round(Math.max(170, Math.min(vh * 0.45, vh - need)));
+  const cur = parseInt(document.documentElement.style.getPropertyValue('--map-h')) || 0;
+  if (Math.abs(cur - h) < 2) return;
+  document.documentElement.style.setProperty('--map-h', h + 'px');
+  if (map && map.resize) { try { map.resize(); } catch (e) {} }
+}
+function scheduleFitHome() {
+  if (fitHomeTimer) clearTimeout(fitHomeTimer);
+  fitHomeTimer = setTimeout(fitHomeLayout, 60);
+}
+window.addEventListener('resize', scheduleFitHome);
+window.addEventListener('orientationchange', scheduleFitHome);
+window.addEventListener('load', () => { scheduleFitHome(); setTimeout(fitHomeLayout, 800); setTimeout(fitHomeLayout, 2500); });
+if (window.ResizeObserver) {
+  const _c = () => document.querySelector('#screen-home .booking-card');
+  const _start = () => { const c = _c(); if (c) new ResizeObserver(scheduleFitHome).observe(c); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _start); else _start();
+}
