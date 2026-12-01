@@ -1,13 +1,13 @@
 // Service Worker بسيط لـ سفريات اكس - كاش أساسي للملفات الثابتة
-const CACHE_NAME = 'safariat-x-v12';
+const CACHE_NAME = 'safariat-x-v13';
 const ASSETS = [
   './',
   './index.html',
   './app.js',
   './styles.css',
   './manifest.json',
-  './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icon-192.png',
+  './icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -30,6 +30,17 @@ self.addEventListener('fetch', (event) => {
       event.request.url.includes('tiles.openfreemap.org') || event.request.url.includes('photon.komoot.io') ||
       event.request.method !== 'GET') {
     return; // سيب الشبكة تتعامل
+  }
+  // الصفحة نفسها: الشبكة أولاً عشان أي تحديث يظهر فوراً، والكاش احتياطي لو مفيش نت
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request).then((res) => {
+        const clone = res.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', clone));
+        return res;
+      }).catch(() => caches.match('./index.html'))
+    );
+    return;
   }
   event.respondWith(
     caches.match(event.request).then((cached) => {
