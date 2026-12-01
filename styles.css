@@ -486,6 +486,11 @@
   .sug-text { font-size: 0.85rem; }
   .sug-sub { font-size: 0.72rem; color: var(--muted); }
 
+  .sug-group {
+    font-size: 0.78rem; color: var(--muted); font-weight: 700;
+    padding: 0.7rem 0.2rem 0.4rem; border-top: 1px solid var(--border); margin-top: 0.4rem;
+  }
+
   .modal-confirm {
     width: 100%; padding: 0.9rem;
     background: linear-gradient(135deg, #2f78c4, #6aa6e3);

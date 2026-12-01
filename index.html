@@ -117,17 +117,17 @@
 
       <div class="section-title">اختار نوع العربية</div>
       <div class="car-types">
-        <div class="car-type selected" onclick="selectCar(this, 'سيدان', 8.5)">
+        <div class="car-type selected" onclick="selectCar(this, 'سيدان')">
           <span class="car-type-icon"><svg style="color:#2f78c4" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16v-3l1.700-4.300A2 2 0 0 1 7.600 7.500h8.800a2 2 0 0 1 1.900 1.200L20 13v3"/><path d="M3 13h18"/><path d="M4 16h16v2H4z"/><circle cx="7.500" cy="18" r="1.300"/><circle cx="16.500" cy="18" r="1.300"/></svg></span>
           <div class="car-info"><div class="car-type-name">سيدان</div>
           <div class="car-sub">حتى 4 ركاب</div></div><span class="car-radio"></span>
         </div>
-        <div class="car-type" onclick="selectCar(this, '7 ركاب', 10)">
+        <div class="car-type" onclick="selectCar(this, '7 ركاب')">
           <span class="car-type-icon"><svg style="color:#f08c00" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17V9a2 2 0 0 1 2-2h9l5 4.500V17"/><path d="M3 12h16"/><path d="M10 7v5"/><circle cx="7.500" cy="17.500" r="1.500"/><circle cx="16.500" cy="17.500" r="1.500"/></svg></span>
           <div class="car-info"><div class="car-type-name">7 ركاب</div>
           <div class="car-sub">مناسبة للعيلة</div></div><span class="car-radio"></span>
         </div>
-        <div class="car-type" onclick="selectCar(this, '14 راكب', 12)">
+        <div class="car-type" onclick="selectCar(this, '14 راكب')">
           <span class="car-type-icon"><svg style="color:#7c4dff" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.500" y="4.500" width="17" height="12" rx="2"/><path d="M3.500 11h17M9 4.500v6.500M15 4.500v6.500"/><circle cx="7.500" cy="18.500" r="1.300"/><circle cx="16.500" cy="18.500" r="1.300"/></svg></span>
           <div class="car-info"><div class="car-type-name">14 راكب</div>
           <div class="car-sub">للمجموعات</div></div><span class="car-radio"></span>
@@ -423,8 +423,10 @@
 <div class="input-modal" id="input-modal" onclick="closeInputModal(event)">
   <div class="input-modal-card">
     <div class="modal-title" id="modal-title">اختار نقطة الانطلاق</div>
-    <input class="modal-input" placeholder="دور باسم المحافظة..." id="modal-input" oninput="filterSuggestions(this.value)" autocomplete="off">
+    <input class="modal-input" placeholder="دور باسم المدينة أو المحافظة..." id="modal-input" oninput="filterSuggestions(this.value)" autocomplete="off">
     <div class="modal-suggestions" id="modal-suggestions" style="max-height:280px;overflow-y:auto;">
+      <div id="city-list"></div>
+      <div class="sug-group">أو اختار المحافظة كاملة</div>
       <div class="suggestion" onclick="selectLocation('القاهرة')"><span class="sug-icon">📍</span><div><div class="sug-text">القاهرة</div><div class="sug-sub">العاصمة</div></div></div>
       <div class="suggestion" onclick="selectLocation('الإسكندرية')"><span class="sug-icon">📍</span><div><div class="sug-text">الإسكندرية</div><div class="sug-sub">عروس البحر المتوسط</div></div></div>
       <div class="suggestion" onclick="selectLocation('الجيزة')"><span class="sug-icon">📍</span><div><div class="sug-text">الجيزة</div><div class="sug-sub">محافظة الجيزة</div></div></div>

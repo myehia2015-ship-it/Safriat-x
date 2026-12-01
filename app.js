@@ -101,7 +101,13 @@ function handleLogoTap() {
 let map, userMarker;
 let currentInput = 'to';
 let selectedLocation = '';
-let carPrice = 8.5; // نفس سعر السيدان لأنها الاختيار الافتراضي
+// أسعار الكيلومتر لكل نوع عربية. السيدان: الرحلة اللي فوق 300 كم بتتحسب كلها بـ7 ج.م/كم (قرار المالك)
+const LONG_TRIP_KM = 300;
+const CAR_RATES = {
+  'سيدان':    { short: 8.5, long: 7 },
+  '7 ركاب':   { short: 10,  long: 10 },
+  '14 راكب':  { short: 12,  long: 12 },
+};
 
 // Init main map
 let fromMarker = null;
@@ -160,7 +166,8 @@ function getNearestGov(lat, lng) {
 
 function openFromModal() {
   currentInput = 'from';
-  document.getElementById('modal-title').textContent = 'اختار محافظة الانطلاق';
+  document.getElementById('modal-title').textContent = 'اختار مدينة الانطلاق';
+  ensurePinRow('from');
   const sugBox = document.getElementById('modal-suggestions');
   const gpsBtnId = 'gps-suggestion';
   if (!document.getElementById(gpsBtnId)) {
@@ -271,8 +278,8 @@ function makeDestIcon() {
 }
 
 function centerMapOnGov(name) {
-  if (!map || !govCoords[name]) return;
-  const coords = govCoords[name];
+  const coords = placeCoords(name);
+  if (!map || !coords) return;
 
   if (fromMarker) map.removeLayer(fromMarker);
   fromMarker = L.marker(coords, { icon: makeFromIcon() }).addTo(map);
@@ -289,11 +296,10 @@ function centerMapOnGov(name) {
 }
 
 function showBothMarkers(toName) {
-  if (!map || !govCoords[toName]) return;
+  const destCoords = placeCoords(toName);
+  if (!map || !destCoords) return;
 
   if (destMarkerGlobal) map.removeLayer(destMarkerGlobal);
-
-  const destCoords = govCoords[toName];
   destMarkerGlobal = L.marker(destCoords, { icon: makeDestIcon() }).addTo(map);
   destMarkerGlobal.bindPopup(`
     <b>🎯 الوجهة: ${toName}</b><br><br>
@@ -397,10 +403,174 @@ const distances = {
   'الوادي الجديد':  { 'القاهرة':550,'الإسكندرية':680,'الجيزة':535,'الشرقية':580,'الدقهلية':610,'البحيرة':655,'المنوفية':560,'القليوبية':565,'الغربية':590,'كفر الشيخ':640,'دمياط':685,'بورسعيد':665,'الإسماعيلية':615,'السويس':630,'سيناء الشمالية':725,'سيناء الجنوبية':895,'البحر الأحمر':520,'الفيوم':460,'بني سويف':405,'المنيا':295,'أسيوط':175,'سوهاج':200,'قنا':280,'الأقصر':340,'أسوان':560,'مطروح':870 }
 };
 
+// ===== المدن =====
+// كل مدينة مربوطة بمحافظتها: السعر بيتحسب من جدول المحافظات اللي فوق،
+// والإحداثيات بتتحدد بيها على الخريطة. عشان كده السعر ثابت سواء اختار المدينة من القايمة أو المحافظة.
+const cities = [
+  { n: 'القاهرة', g: 'القاهرة', c: [30.0444, 31.2357] },
+  { n: 'الجيزة', g: 'الجيزة', c: [29.9871, 31.2118] },
+  { n: '6 أكتوبر', g: 'الجيزة', c: [29.9285, 30.9188] },
+  { n: 'الشيخ زايد', g: 'الجيزة', c: [30.0483, 30.9832] },
+  { n: 'البدرشين', g: 'الجيزة', c: [29.8513, 31.2744] },
+  { n: 'الإسكندرية', g: 'الإسكندرية', c: [31.1992, 29.8952] },
+  { n: 'سيدي كرير', g: 'الإسكندرية', c: [31.0163, 29.6354] },
+  { n: 'برج العرب', g: 'الإسكندرية', c: [30.8981, 29.5424] },
+  { n: 'العامرية', g: 'الإسكندرية', c: [31.0086, 29.8033] },
+  { n: 'بنها', g: 'القليوبية', c: [30.4625, 31.1841] },
+  { n: 'شبرا الخيمة', g: 'القليوبية', c: [30.1286, 31.2422] },
+  { n: 'قليوب', g: 'القليوبية', c: [30.1789, 31.2064] },
+  { n: 'القناطر الخيرية', g: 'القليوبية', c: [30.1966, 31.1339] },
+  { n: 'الزقازيق', g: 'الشرقية', c: [30.5853, 31.5035] },
+  { n: 'العاشر من رمضان', g: 'الشرقية', c: [30.29, 31.7493] },
+  { n: 'بلبيس', g: 'الشرقية', c: [30.4188, 31.5646] },
+  { n: 'فاقوس', g: 'الشرقية', c: [30.7264, 31.7984] },
+  { n: 'منيا القمح', g: 'الشرقية', c: [30.5119, 31.3465] },
+  { n: 'المنصورة', g: 'الدقهلية', c: [31.0376, 31.3865] },
+  { n: 'ميت غمر', g: 'الدقهلية', c: [30.7169, 31.2578] },
+  { n: 'طلخا', g: 'الدقهلية', c: [31.0522, 31.3732] },
+  { n: 'بلقاس', g: 'الدقهلية', c: [31.2131, 31.3575] },
+  { n: 'طنطا', g: 'الغربية', c: [30.7834, 30.9983] },
+  { n: 'المحلة الكبرى', g: 'الغربية', c: [30.9724, 31.1683] },
+  { n: 'كفر الزيات', g: 'الغربية', c: [30.8206, 30.8158] },
+  { n: 'زفتى', g: 'الغربية', c: [30.7153, 31.2471] },
+  { n: 'سمنود', g: 'الغربية', c: [30.9647, 31.2466] },
+  { n: 'شبين الكوم', g: 'المنوفية', c: [30.5545, 31.0098] },
+  { n: 'منوف', g: 'المنوفية', c: [30.4665, 30.934] },
+  { n: 'قويسنا', g: 'المنوفية', c: [30.5457, 31.1343] },
+  { n: 'أشمون', g: 'المنوفية', c: [30.2956, 30.9761] },
+  { n: 'السادات', g: 'المنوفية', c: [30.3653, 30.5076] },
+  { n: 'تلا', g: 'المنوفية', c: [30.68, 30.9434] },
+  { n: 'دمنهور', g: 'البحيرة', c: [31.0375, 30.4711] },
+  { n: 'كفر الدوار', g: 'البحيرة', c: [31.1328, 30.1335] },
+  { n: 'رشيد', g: 'البحيرة', c: [31.4014, 30.4184] },
+  { n: 'إيتاي البارود', g: 'البحيرة', c: [30.887, 30.6647] },
+  { n: 'كوم حمادة', g: 'البحيرة', c: [30.7589, 30.7003] },
+  { n: 'كفر الشيخ', g: 'كفر الشيخ', c: [31.3815, 30.8514] },
+  { n: 'دسوق', g: 'كفر الشيخ', c: [31.1282, 30.6462] },
+  { n: 'فوه', g: 'كفر الشيخ', c: [31.2049, 30.5488] },
+  { n: 'بيلا', g: 'كفر الشيخ', c: [31.1728, 31.221] },
+  { n: 'دمياط', g: 'دمياط', c: [31.4167, 31.8214] },
+  { n: 'رأس البر', g: 'دمياط', c: [31.5132, 31.8337] },
+  { n: 'فارسكور', g: 'دمياط', c: [31.3355, 31.7204] },
+  { n: 'بورسعيد', g: 'بورسعيد', c: [31.2632, 32.3055] },
+  { n: 'الإسماعيلية', g: 'الإسماعيلية', c: [30.6044, 32.2771] },
+  { n: 'فايد', g: 'الإسماعيلية', c: [30.3285, 32.3008] },
+  { n: 'القنطرة غرب', g: 'الإسماعيلية', c: [30.8551, 32.3096] },
+  { n: 'السويس', g: 'السويس', c: [29.9745, 32.5371] },
+  { n: 'العين السخنة', g: 'السويس', c: [29.6396, 32.3057] },
+  { n: 'العريش', g: 'سيناء الشمالية', c: [31.1515, 33.8311] },
+  { n: 'بئر العبد', g: 'سيناء الشمالية', c: [31.0181, 33.0117] },
+  { n: 'نخل', g: 'سيناء الشمالية', c: [29.9115, 33.746] },
+  { n: 'رفح', g: 'سيناء الشمالية', c: [31.2877, 34.2363] },
+  { n: 'شرم الشيخ', g: 'سيناء الجنوبية', c: [27.8644, 34.2954] },
+  { n: 'دهب', g: 'سيناء الجنوبية', c: [28.4964, 34.5146] },
+  { n: 'نويبع', g: 'سيناء الجنوبية', c: [29.035, 34.6617] },
+  { n: 'الطور', g: 'سيناء الجنوبية', c: [28.2417, 33.6236] },
+  { n: 'سانت كاترين', g: 'سيناء الجنوبية', c: [28.5675, 33.9536] },
+  { n: 'رأس سدر', g: 'سيناء الجنوبية', c: [29.5935, 32.7185] },
+  { n: 'أبو رديس', g: 'سيناء الجنوبية', c: [28.9036, 33.1875] },
+  { n: 'الغردقة', g: 'البحر الأحمر', c: [27.2226, 33.8307] },
+  { n: 'سفاجا', g: 'البحر الأحمر', c: [26.7633, 33.9384] },
+  { n: 'القصير', g: 'البحر الأحمر', c: [26.1048, 34.2798] },
+  { n: 'مرسى علم', g: 'البحر الأحمر', c: [25.07, 34.8938] },
+  { n: 'رأس غارب', g: 'البحر الأحمر', c: [28.3594, 33.0778] },
+  { n: 'الفيوم', g: 'الفيوم', c: [29.3074, 30.84] },
+  { n: 'سنورس', g: 'الفيوم', c: [29.4137, 30.868] },
+  { n: 'طامية', g: 'الفيوم', c: [29.4802, 30.9635] },
+  { n: 'بني سويف', g: 'بني سويف', c: [29.073, 31.0983] },
+  { n: 'الواسطى', g: 'بني سويف', c: [29.3378, 31.2056] },
+  { n: 'المنيا', g: 'المنيا', c: [28.2125, 30.9124] },
+  { n: 'ملوي', g: 'المنيا', c: [27.7319, 30.8411] },
+  { n: 'بني مزار', g: 'المنيا', c: [28.4962, 30.8029] },
+  { n: 'سمالوط', g: 'المنيا', c: [28.311, 30.7104] },
+  { n: 'مغاغة', g: 'المنيا', c: [28.6462, 30.8408] },
+  { n: 'أسيوط', g: 'أسيوط', c: [27.1833, 31.1854] },
+  { n: 'منفلوط', g: 'أسيوط', c: [27.3114, 30.9722] },
+  { n: 'ديروط', g: 'أسيوط', c: [27.5586, 30.8078] },
+  { n: 'أبنوب', g: 'أسيوط', c: [27.2692, 31.1517] },
+  { n: 'سوهاج', g: 'سوهاج', c: [26.7625, 32.091] },
+  { n: 'جرجا', g: 'سوهاج', c: [26.3374, 31.8912] },
+  { n: 'طهطا', g: 'سوهاج', c: [26.7676, 31.4956] },
+  { n: 'أخميم', g: 'سوهاج', c: [26.5627, 31.7434] },
+  { n: 'قنا', g: 'قنا', c: [26.2408, 32.9084] },
+  { n: 'نجع حمادي', g: 'قنا', c: [26.049, 32.2416] },
+  { n: 'قوص', g: 'قنا', c: [25.9157, 32.763] },
+  { n: 'الأقصر', g: 'الأقصر', c: [25.7021, 32.6472] },
+  { n: 'إسنا', g: 'الأقصر', c: [25.2937, 32.5532] },
+  { n: 'أرمنت', g: 'الأقصر', c: [25.6023, 32.4721] },
+  { n: 'أسوان', g: 'أسوان', c: [24.0911, 32.8973] },
+  { n: 'كوم أمبو', g: 'أسوان', c: [24.4762, 32.9495] },
+  { n: 'إدفو', g: 'أسوان', c: [24.9803, 32.8747] },
+  { n: 'أبو سمبل', g: 'أسوان', c: [22.3372, 31.6258] },
+  { n: 'مرسى مطروح', g: 'مطروح', c: [31.3529, 27.2395] },
+  { n: 'العلمين', g: 'مطروح', c: [30.8339, 28.9493] },
+  { n: 'الضبعة', g: 'مطروح', c: [31.0289, 28.4444] },
+  { n: 'الساحل الشمالي', g: 'مطروح', c: [30.9000, 28.9000] },
+  { n: 'مارينا العلمين', g: 'مطروح', c: [30.8368, 28.9838] },
+  { n: 'سيدي عبد الرحمن', g: 'مطروح', c: [30.9668, 28.7392] },
+  { n: 'رأس الحكمة', g: 'مطروح', c: [31.0847, 28.0285] },
+  { n: 'الحمام', g: 'مطروح', c: [30.8810, 29.3695] },
+  { n: 'سيدي براني', g: 'مطروح', c: [31.6113, 25.9258] },
+  { n: 'سيوة', g: 'مطروح', c: [29.2035, 25.5192] },
+  { n: 'السلوم', g: 'مطروح', c: [31.5516, 25.1542] },
+  { n: 'الخارجة', g: 'الوادي الجديد', c: [25.4419, 30.5581] },
+  { n: 'الداخلة', g: 'الوادي الجديد', c: [25.5121, 29.2582] },
+  { n: 'الفرافرة', g: 'الوادي الجديد', c: [27.0588, 27.9684] },
+];
+
+// معامل تحويل المسافة على الخط المستقيم لمسافة الطريق (الطريق دايمًا أطول من الخط المستقيم)
+const ROAD_FACTOR = 1.3;
+
+// مسافات خاصة بمدن معينة بتكسب على جدول المحافظات - المالك قررها بالرقم
+// (شرم الشيخ أبعد من مركز جنوب سيناء اللي الجدول مبني عليه)
+const cityDistances = {
+  'شرم الشيخ': { 'القاهرة': 500 },
+  // الساحل الشمالي: المسافة الفعلية بالعربية من القاهرة أقل من جدول مطروح (490 كم)
+  // الأرقام مدورة من مسارات OSRM بالعربية (router.project-osrm.org) من وسط القاهرة
+  'الساحل الشمالي': { 'القاهرة': 260 },
+  'مارينا العلمين': { 'القاهرة': 260 },
+  'العلمين':       { 'القاهرة': 260 },
+  'الحمام':        { 'القاهرة': 250 },
+  'سيدي عبد الرحمن': { 'القاهرة': 290 },
+  'الضبعة':        { 'القاهرة': 315 },
+  'رأس الحكمة':    { 'القاهرة': 355 },
+};
+
+const cityByName = {};
+const cityCoords = {};
+cities.forEach(c => { cityByName[c.n] = c; cityCoords[c.n] = c.c; });
+
+// اسم المكان زي ما هو في جدول الأسعار: المدينة بترجع لمحافظتها
+function priceKey(name) {
+  const c = cityByName[name];
+  return c ? c.g : name;
+}
+
+// إحداثيات أي مكان في القايمة (مدينة أو محافظة)
+function placeCoords(name) {
+  return cityCoords[name] || govCoords[name] || null;
+}
+
+// توحيد شكل الحروف العربي عشان البحث يلاقي "الاسكندريه" و"الإسكندرية" و"طنطا"
+function normAr(s) {
+  return (s || '').replace(/[\u064B-\u0652\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+    .replace(/\s+/g, ' ').trim();
+}
+
 function getDistance(from, to) {
   if (from === to) return 0;
-  if (distances[from] && distances[from][to]) return distances[from][to];
-  if (distances[to] && distances[to][from]) return distances[to][from];
+  // أولاً: مسافة خاصة بمدينة لو متسجلة (بتكسب على جدول المحافظات)
+  if (cityDistances[from] && cityDistances[from][to]) return cityDistances[from][to];
+  if (cityDistances[to] && cityDistances[to][from]) return cityDistances[to][from];
+  const f = priceKey(from);
+  const t = priceKey(to);
+  if (distances[f] && distances[f][t]) return distances[f][t];
+  if (distances[t] && distances[t][f]) return distances[t][f];
+  // نفس المحافظة (مدينتين جواها) أو اسم مش في الجدول: نحسب من الإحداثيات
+  const a = placeCoords(from);
+  const b = placeCoords(to);
+  if (a && b) return Math.round(calcRealDistance(a[0], a[1], b[0], b[1]) * ROAD_FACTOR);
   return null;
 }
 
@@ -424,7 +594,7 @@ function autoCalcPrice() {
     // الوجهة ممكن تكون اتحددت من الخريطة باسم مش موجود في جدول المحافظات:
     // نحسب المسافة من الإحداثيات بدل ما نخفي كارت السعر ونمنع الحجز
     if (destMapPickCoords && userLat && userLng) {
-      km = calcRealDistance(userLat, userLng, destMapPickCoords.lat, destMapPickCoords.lng);
+      km = Math.round(calcRealDistance(userLat, userLng, destMapPickCoords.lat, destMapPickCoords.lng) * ROAD_FACTOR);
     } else {
       priceCard.style.display = 'none';
       lastComputedPriceValue = null;
@@ -440,7 +610,9 @@ function autoCalcPrice() {
     lastComputedPriceValue = 0;
     return;
   }
-  let total = Math.round(km * carPrice);
+  // سعر الكيلو حسب نوع العربية والمسافة: السيدان فوق 300 كم بينزل لـ7 ج.م/كم على الرحلة كلها
+  const rate = km > LONG_TRIP_KM ? CAR_RATES[selectedCarType].long : CAR_RATES[selectedCarType].short;
+  let total = Math.round(km * rate);
   if (isAirportRoute(from, to)) {
     total = Math.max(total, AIRPORT_MIN_PRICE);
   }
@@ -449,7 +621,7 @@ function autoCalcPrice() {
   document.getElementById('km-display').textContent = km + ' كم';
   document.getElementById('price-est').textContent = total.toLocaleString() + ' ج.م';
   document.getElementById('time-display').textContent = mins + ' دقيقة';
-  document.getElementById('price-detail').textContent = km + ' كم × ' + carPrice + ' ج.م/كم = ' + total.toLocaleString() + ' ج.م';
+  document.getElementById('price-detail').textContent = km + ' كم × ' + rate + ' ج.م/كم = ' + total.toLocaleString() + ' ج.م';
   lastComputedPriceValue = total;
 }
 
@@ -495,11 +667,33 @@ const govCoords = {
 };
 
 // INPUT MODAL
+// صف "حدد على الخريطة" في أول قايمة الأماكن - العميل بيدوس على الخريطة ويحدد بنفسه
+function ensurePinRow(type) {
+  const box = document.getElementById('modal-suggestions');
+  if (!box) return;
+  let row = document.getElementById('map-pick-suggestion');
+  if (!row) {
+    row = document.createElement('div');
+    row.id = 'map-pick-suggestion';
+    row.className = 'suggestion';
+    row.style.background = 'rgba(22,163,74,0.12)';
+    row.style.borderRadius = '10px';
+    row.style.marginBottom = '0.5rem';
+    box.insertBefore(row, box.firstChild);
+  }
+  row.innerHTML = `<span class="sug-icon" style="background:#16a34a"></span><div><div class="sug-text" style="color:#16a34a;font-weight:700;">حدد ${type === 'from' ? 'نقطة الانطلاق' : 'الوجهة'} على الخريطة</div><div class="sug-sub">اضغط على الخريطة وحدد المكان بنفسك</div></div>`;
+  row.onclick = () => {
+    document.getElementById('input-modal').classList.remove('visible');
+    startMapPick(type);
+  };
+}
+
 function openInputModal(type) {
   currentInput = type;
-  document.getElementById('modal-title').textContent = type === 'from' ? 'اختار محافظة الانطلاق' : 'اختار الوجهة';
+  document.getElementById('modal-title').textContent = type === 'from' ? 'اختار مدينة الانطلاق' : 'اختار الوجهة';
   const gpsBtn = document.getElementById('gps-suggestion');
   if (gpsBtn && type === 'to') gpsBtn.remove();
+  ensurePinRow(type);
   document.getElementById('modal-input').value = '';
   filterSuggestions('');
   document.getElementById('input-modal').classList.add('visible');
@@ -537,7 +731,7 @@ function selectLocation(loc) {
 function openGoogleMaps(lat, lng, label) {
   let query;
   if (label) {
-    query = label.indexOf('مطار') === 0 ? label + '، مصر' : 'محافظة ' + label + '، مصر';
+    query = (label.indexOf('مطار') === 0 || cityByName[label]) ? label + '، مصر' : 'محافظة ' + label + '، مصر';
   } else if (isFinite(lat) && isFinite(lng)) {
     query = lat + ',' + lng;
   } else {
@@ -569,12 +763,32 @@ function startMapPick(type) {
   map.getContainer().style.cursor = 'crosshair';
 }
 
+// لو النقطة اللي اتضغطت واقعة جوه مدينة أو محافظة موجودة في القايمة، بنرجع اسمها
+// عشان السعر يتحسب من جدول المحافظات زي ما لو اختارها من القايمة بالظبط
+let placeIndex = null;
+const STATE_ALIAS = { 'جنوب سيناء': 'سيناء الجنوبية', 'شمال سيناء': 'سيناء الشمالية' };
+
+function buildPlaceIndex() {
+  placeIndex = {};
+  Object.keys(govCoords).forEach(k => { placeIndex[normAr(k)] = k; });
+  cities.forEach(c => { placeIndex[normAr(c.n)] = c.n; });
+  Object.keys(STATE_ALIAS).forEach(k => { placeIndex[normAr(k)] = STATE_ALIAS[k]; });
+}
+
+function knownPlace(raw) {
+  if (!placeIndex) buildPlaceIndex();
+  const n = normAr((raw || '').replace(/^محافظة\s+/, ''));
+  return n ? (placeIndex[n] || null) : null;
+}
+
 function handleMapClick(lat, lng) {
   fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&accept-language=ar`)
     .then(r => r.json())
     .then(data => {
-      const addr = data.address;
-      const placeName = addr.suburb || addr.neighbourhood || addr.city_district || addr.city || addr.state || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+      const addr = data.address || {};
+      const known = knownPlace(addr.city) || knownPlace(addr.town) || knownPlace(addr.village) ||
+                    knownPlace(addr.municipality) || knownPlace(addr.county) || knownPlace(addr.state);
+      const placeName = known || (addr.suburb || addr.neighbourhood || addr.city_district || addr.city || addr.state || `${lat.toFixed(4)}, ${lng.toFixed(4)}`);
 
       if (mapPickMode === 'from') {
         document.getElementById('from-text').textContent = placeName;
@@ -590,11 +804,13 @@ function handleMapClick(lat, lng) {
           </button>
         `).openPopup();
         userLat = lat; userLng = lng;
+        autoCalcPrice();
 
       } else {
         document.getElementById('to-text').textContent = placeName;
         document.getElementById('to-text').style.color = 'var(--text)';
-        destMapPickCoords = { lat, lng };
+        // مكان معروف في القايمة: سعره من الجدول. مكان تاني: السعر بالمسافة من الإحداثيات
+        destMapPickCoords = known ? null : { lat, lng };
 
         if (destMarkerGlobal) map.removeLayer(destMarkerGlobal);
         destMarkerGlobal = L.marker([lat, lng], { icon: makeDestIcon() }).addTo(map);
@@ -609,21 +825,7 @@ function handleMapClick(lat, lng) {
         if (userLat && userLng) {
           map.fitBounds(L.latLngBounds([[userLat, userLng], [lat, lng]]), { padding: [80, 80] });
         }
-      }
-
-      if (userLat && userLng && mapPickMode === 'to') {
-        const km = calcRealDistance(userLat, userLng, lat, lng);
-        let total = Math.round(km * carPrice);
-        const fromNameForFloor = document.getElementById('from-text').textContent.trim();
-        if (isAirportRoute(fromNameForFloor, placeName)) {
-          total = Math.max(total, AIRPORT_MIN_PRICE);
-        }
-        document.getElementById('price-card').style.display = 'block';
-        document.getElementById('km-display').textContent = km + ' كم';
-        document.getElementById('price-est').textContent = total + ' ج.م';
-        document.getElementById('time-display').textContent = Math.round(km * 0.8) + ' دقيقة';
-        document.getElementById('price-detail').textContent = km + ' كم × ' + carPrice + ' ج.م/كم = ' + total + ' ج.م';
-        lastComputedPriceValue = total;
+        autoCalcPrice();
       }
 
       cancelMapPick();
@@ -682,11 +884,27 @@ function confirmLocation() {
   selectedLocation = '';
 }
 
+// بنبني صفوف المدن مرة واحدة جوه المودال (فوق المحافظات)
+function renderCitySuggestions() {
+  const box = document.getElementById('city-list');
+  if (!box || box.getAttribute('data-done')) return;
+  // المدن اللي اسمها زي اسم محافظتها مش محتاجة صف تاني - المحافظة نفسها موجودة تحت في القايمة
+  const sorted = cities.filter(c => c.n !== c.g).sort((a, b) => a.n.localeCompare(b.n, 'ar'));
+  box.innerHTML = sorted.map(c =>
+    `<div class="suggestion" onclick="selectLocation('${c.n}')"><span class="sug-icon">🏙️</span><div><div class="sug-text">${c.n}</div><div class="sug-sub">${c.g}</div></div></div>`
+  ).join('');
+  box.setAttribute('data-done', '1');
+}
+
 function filterSuggestions(val) {
-  const suggestions = document.querySelectorAll('.suggestion');
-  suggestions.forEach(s => {
-    const text = s.querySelector('.sug-text').textContent;
-    s.style.display = text.includes(val) || val === '' ? 'flex' : 'none';
+  const q = normAr(val);
+  document.querySelectorAll('.suggestion').forEach(s => {
+    const t = s.querySelector('.sug-text');
+    const hay = normAr(t ? t.textContent : '');
+    s.style.display = (!q || hay.indexOf(q) !== -1) ? 'flex' : 'none';
+  });
+  document.querySelectorAll('.sug-group').forEach(g => {
+    g.style.display = q ? 'none' : 'block';
   });
 }
 
@@ -694,10 +912,9 @@ function filterSuggestions(val) {
 let bookings = JSON.parse(localStorage.getItem('safariat_bookings') || '[]');
 let selectedCarType = 'سيدان';
 
-function selectCar(el, type, price) {
+function selectCar(el, type) {
   document.querySelectorAll('.car-type').forEach(c => c.classList.remove('selected'));
   el.classList.add('selected');
-  carPrice = price;
   selectedCarType = type;
   autoCalcPrice();
 }
@@ -1540,6 +1757,7 @@ function showNotif() {
 
 // INIT
 window.onload = () => {
+  renderCitySuggestions();
   loadProfile();
   setTimeout(() => {
     initMap();
