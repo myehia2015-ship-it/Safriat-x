@@ -151,7 +151,7 @@ function fitTwoPoints(lat1, lng1, lat2, lng2) {
   if (!map) return;
   const b = new maplibregl.LngLatBounds([lng1, lat1], [lng1, lat1]);
   b.extend([lng2, lat2]);
-  map.fitBounds(b, { padding: { top: 120, bottom: 40, left: 40, right: 40 }, maxZoom: 14 });
+  map.fitBounds(b, { padding: { top: 80, bottom: 30, left: 40, right: 40 }, maxZoom: 14 });
 }
 
 let activePopup = null;
@@ -215,7 +215,7 @@ function initMap() {
     map.keyboard.disableRotation();
     // الهيدر فوق الخريطة: بندفع مركز الخريطة لتحت شوية عشان الدبابيس
     // والكلام اللي فوقها ميروحش تحت الهيدر
-    map.setPadding({ top: 110, bottom: 10, left: 20, right: 20 });
+    map.setPadding({ top: 70, bottom: 10, left: 20, right: 20 });
     map.on('style.load', localizeMapLabels);
     mapsReady = true;
   } catch (e) {
