@@ -796,7 +796,29 @@ function openInputModal(type) {
   document.getElementById('modal-input').value = '';
   filterSuggestions('');
   document.getElementById('input-modal').classList.add('visible');
-  setTimeout(() => document.getElementById('modal-input').focus(), 300);
+  syncModalViewport();
+  setTimeout(() => { document.getElementById('modal-input').focus(); syncModalViewport(); }, 300);
+}
+
+// الكيبورد على الموبايل بيغطي الشاشة: بنخلي المودال على قد المساحة اللي فوق الكيبورد
+// (visualViewport) عشان النتايج تفضل ظاهرة وتتسكرول
+function syncModalViewport() {
+  const m = document.getElementById('input-modal');
+  if (!m) return;
+  const vv = window.visualViewport;
+  if (!vv || !m.classList.contains('visible')) {
+    m.style.top = ''; m.style.height = ''; m.style.bottom = '';
+    m.classList.remove('kb-open');
+    return;
+  }
+  m.style.top = vv.offsetTop + 'px';
+  m.style.height = vv.height + 'px';
+  m.style.bottom = 'auto';
+  m.classList.toggle('kb-open', window.innerHeight - vv.height > 120);
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', syncModalViewport);
+  window.visualViewport.addEventListener('scroll', syncModalViewport);
 }
 
 function closeInputModal(e) {

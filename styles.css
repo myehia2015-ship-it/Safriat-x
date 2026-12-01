@@ -498,7 +498,12 @@
     background: var(--surface); width: 100%;
     border-radius: 28px 28px 0 0; padding: 1.5rem;
     animation: slideUp 0.3s ease;
+    max-height: 100%; display: flex; flex-direction: column;
   }
+  .modal-title, .modal-input { flex: 0 0 auto; }
+  /* الكيبورد مفتوح: القايمة تاخد المساحة اللي فوق الكيبورد وتتسكرول */
+  .input-modal.kb-open .input-modal-card { padding-top: 1rem; padding-bottom: 0.6rem; border-radius: 20px 20px 0 0; }
+  .input-modal.kb-open .modal-suggestions { max-height: none !important; flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; margin-bottom: 0.4rem; }
 
   .modal-title { font-size: 1rem; font-weight: 700; margin-bottom: 1rem; }
 
