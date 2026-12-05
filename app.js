@@ -262,7 +262,7 @@ let LONG_TRIP_KM = 300; // ممكن تتغير من /settings في Firebase (ش�
 const CAR_RATES = {
   'سيدان':    { short: 8.5, long: 7 },
   '7 ركاب':   { short: 10,  long: 10 },
-  '14 راكب':  { short: 12,  long: 12 },
+  '14 راكب':  { short: 16,  long: 16 },
 };
 
 // Init main map (MapLibre GL + OpenFreeMap - مجاني، من غير مفتاح ولا حساب)
