@@ -1609,10 +1609,6 @@ function confirmBooking() {
     return;
   }
   const pickupAddress = document.getElementById('client-pickup-address').value.trim();
-  if (pickupAddress.length < 5) {
-    showBookingError('اكتب عنوان الاستلام بالتفصيل (الشارع ورقم العمارة على الأقل)', 'client-pickup-address');
-    return;
-  }
 
   const tripDate = document.getElementById('client-trip-date').value;
   const tripTime = document.getElementById('client-trip-time').value;
