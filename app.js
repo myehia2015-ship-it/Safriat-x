@@ -36,6 +36,156 @@ try {
   firebaseReady = false;
 }
 
+// ========== طبقة كاش للبيانات الثابتة (localStorage) ==========
+// بتخزن بس بيانات بتتغير نادرًا (إعدادات وأسعار). ممنوع تمامًا تتخزن هنا:
+// الحجوزات، بيانات المستخدمين، طلبات السواقين، أي بيانات من لوحة الأدمن،
+// وأي سعر نهائي لحجز — السعر النهائي بيتحسب ويتأكد وقت الحجز نفسه.
+const SX_CACHE_PREFIX = 'sx_cache_';
+const SX_CACHE_TTL_MS = 60 * 60 * 1000; // ساعة واحدة للإعدادات والأسعار
+
+// بترجع { t: وقت التخزين, v: القيمة } أو null. النسخة التالفة بتتشال وبتتجاهل.
+function sxCacheRead(key) {
+  const k = SX_CACHE_PREFIX + key;
+  let raw = null;
+  try { raw = localStorage.getItem(k); } catch (e) { return null; } // localStorage ممنوع / مساحة ممتلئة
+  if (!raw) return null;
+  let entry = null;
+  try { entry = JSON.parse(raw); } catch (e) { entry = null; }
+  if (!entry || typeof entry !== 'object' || typeof entry.t !== 'number' || !('v' in entry)) {
+    try { localStorage.removeItem(k); } catch (e) {}
+    return null;
+  }
+  return entry;
+}
+
+function sxCacheWrite(key, value) {
+  try {
+    localStorage.setItem(SX_CACHE_PREFIX + key, JSON.stringify({ t: Date.now(), v: value }));
+    return true;
+  } catch (e) {
+    return false; // مساحة ممتلئة / وضع خاص: التطبيق يكمل عادي من غير كاش
+  }
+}
+
+// getCached(key, fetchFn, ttlMs) — بترجع Promise دايمًا:
+// - نسخة أحدث من ttlMs → ترجعها فورًا من غير أي طلب شبكة
+// - نسخة قديمة → ترجع القديمة فورًا وتحدّث في الخلفية
+// - مفيش نسخة → تسحب من Firebase وتخزنها، ولو السحب فشل ترجع null (التطبيق يكمل بالمدمج)
+function getCached(key, fetchFn, ttlMs) {
+  const ttl = (typeof ttlMs === 'number') ? ttlMs : SX_CACHE_TTL_MS;
+  const entry = sxCacheRead(key);
+  if (entry && (Date.now() - entry.t) < ttl) return Promise.resolve(entry.v);
+  if (entry) {
+    Promise.resolve().then(fetchFn).then((fresh) => {
+      if (fresh !== undefined && fresh !== null) sxCacheWrite(key, fresh);
+    }).catch((err) => {
+      console.info('[cache] تحديث ' + key + ' فشل:', err && (err.code || err.message));
+    });
+    return Promise.resolve(entry.v);
+  }
+  return Promise.resolve().then(fetchFn).then((fresh) => {
+    if (fresh !== undefined && fresh !== null) sxCacheWrite(key, fresh);
+    return (fresh === undefined) ? null : fresh;
+  }).catch((err) => {
+    console.info('[cache] سحب ' + key + ' فشل:', err && (err.code || err.message));
+    return null;
+  });
+}
+
+// مسح الكاش يدويًا من الكونسول: sxCacheClear()
+function sxCacheClear() {
+  let n = 0;
+  try {
+    Object.keys(localStorage).forEach((k) => {
+      if (k.indexOf(SX_CACHE_PREFIX) === 0) { localStorage.removeItem(k); n++; }
+    });
+  } catch (e) {}
+  console.info('[cache] اتمسح ' + n + ' مفتاح');
+  return n;
+}
+
+// عرض اللي متخزن دلوقتي وعمره بالدقايق: sxCacheInfo()
+function sxCacheInfo() {
+  const out = [];
+  try {
+    Object.keys(localStorage).forEach((k) => {
+      if (k.indexOf(SX_CACHE_PREFIX) !== 0) return;
+      const entry = sxCacheRead(k.slice(SX_CACHE_PREFIX.length));
+      out.push({ key: k, ageMinutes: entry ? Math.round((Date.now() - entry.t) / 60000) : null });
+    });
+  } catch (e) {}
+  if (console.table) console.table(out); else console.log(out);
+  return out;
+}
+window.sxCacheClear = sxCacheClear;
+window.sxCacheInfo = sxCacheInfo;
+
+// ========== إعدادات/أسعار من Firebase (اختياري) ==========
+// القيم الافتراضية مدمجة في الكود (CAR_RATES / distances / cityDistances تحت).
+// لو عايز تغيّر الأسعار من غير نشر، حط العقد ده تحت /settings في Firebase
+// (مع السماح بالقراءة في الـ Rules)، والتطبيق هيقراه مرة كل ساعة.
+//   carRates: { 'سيدان': { short: 8.5, long: 7 }, '7 ركاب': { short: 10, long: 10 }, '14 راكب': { short: 12, long: 12 } }
+//   longTripKm, airportMinPrice, roadFactor
+//   distances / cityDistances: نفس شكل الجداول اللي تحت بالظبط
+// أي قيمة شكلها غلط بتترمي، والتطبيق يكمل بالمدمج.
+const SX_SETTINGS_PATH = 'settings'; // خليها null لو مش عايز القراءة دي خالص
+
+function sxIsNum(v, min, max) {
+  return typeof v === 'number' && isFinite(v) && v >= min && v <= max;
+}
+
+// بيدمج جدول مسافات ({ 'من': { 'إلى': كم } }) في الجدول المدمج — القيم الرقمية المعقولة بس
+function sxMergeDistanceTable(target, incoming) {
+  if (!incoming || typeof incoming !== 'object') return 0;
+  let n = 0;
+  Object.keys(incoming).forEach((from) => {
+    const row = incoming[from];
+    if (!row || typeof row !== 'object') return;
+    if (!target[from] || typeof target[from] !== 'object') target[from] = {};
+    Object.keys(row).forEach((to) => {
+      if (sxIsNum(row[to], 1, 5000)) { target[from][to] = row[to]; n++; }
+    });
+  });
+  return n;
+}
+
+async function loadStaticSettings() {
+  try {
+    if (!SX_SETTINGS_PATH || !firebaseReady || !db) return null;
+    await waitForAuth(5000);
+    const settings = await getCached(SX_SETTINGS_PATH,
+      () => db.ref(SX_SETTINGS_PATH).once('value').then((snap) => snap.val()),
+      SX_CACHE_TTL_MS);
+    if (!settings || typeof settings !== 'object') return null;
+
+    let changed = 0;
+    const rates = settings.carRates;
+    if (rates && typeof rates === 'object') {
+      Object.keys(CAR_RATES).forEach((car) => {
+        const r = rates[car];
+        if (!r || typeof r !== 'object') return;
+        if (sxIsNum(r.short, 1, 200)) { CAR_RATES[car].short = r.short; changed++; }
+        if (sxIsNum(r.long, 1, 200)) { CAR_RATES[car].long = r.long; changed++; }
+      });
+    }
+    if (sxIsNum(settings.longTripKm, 50, 2000)) { LONG_TRIP_KM = settings.longTripKm; changed++; }
+    if (sxIsNum(settings.airportMinPrice, 0, 50000)) { AIRPORT_MIN_PRICE = settings.airportMinPrice; changed++; }
+    if (sxIsNum(settings.roadFactor, 1, 3)) { ROAD_FACTOR = settings.roadFactor; changed++; }
+    changed += sxMergeDistanceTable(distances, settings.distances);
+    changed += sxMergeDistanceTable(cityDistances, settings.cityDistances);
+
+    if (changed) {
+      console.info('[settings] اتطبق ' + changed + ' قيمة من Firebase');
+      // نحدّث السعر المعروض لو المستخدم مختار وجهة بالفعل
+      if (typeof autoCalcPrice === 'function') autoCalcPrice();
+    }
+    return settings;
+  } catch (e) {
+    console.info('[settings] مقدرناش نقرا الإعدادات، بنكمل بالقيم المدمجة:', e && (e.code || e.message));
+    return null;
+  }
+}
+
 // ========== نظام الأدوار: عميل (anonymous) / سائق / أدمن ==========
 // window.__currentRole: null (لسه مش معروف) | 'client' | 'driver' | 'admin'
 window.__currentRole = null;
@@ -108,7 +258,7 @@ let map, userMarker;
 let currentInput = 'to';
 let selectedLocation = '';
 // أسعار الكيلومتر لكل نوع عربية. السيدان: الرحلة اللي فوق 300 كم بتتحسب كلها بـ7 ج.م/كم (قرار المالك)
-const LONG_TRIP_KM = 300;
+let LONG_TRIP_KM = 300; // ممكن تتغير من /settings في Firebase (شوف loadStaticSettings)
 const CAR_RATES = {
   'سيدان':    { short: 8.5, long: 7 },
   '7 ركاب':   { short: 10,  long: 10 },
@@ -605,7 +755,7 @@ const cities = [
 ];
 
 // معامل تحويل المسافة على الخط المستقيم لمسافة الطريق (الطريق دايمًا أطول من الخط المستقيم)
-const ROAD_FACTOR = 1.3;
+let ROAD_FACTOR = 1.3; // ممكن تتغير من /settings
 
 // مسافات خاصة بمدن معينة بتكسب على جدول المحافظات - المالك قررها بالرقم
 // (شرم الشيخ أبعد من مركز جنوب سيناء اللي الجدول مبني عليه)
@@ -726,7 +876,7 @@ function autoCalcPrice() {
 
 // أي رحلة من/إلى مطار سعرها ميقلش عن الحد الأدنى ده حتى لو السعر بالكيلومتر طلع أقل
 const AIRPORT_NAMES = ['مطار القاهرة', 'مطار سفنكس', 'مطار برج العرب'];
-const AIRPORT_MIN_PRICE = 800;
+let AIRPORT_MIN_PRICE = 800; // ممكن تتغير من /settings
 function isAirportRoute(from, to) {
   return AIRPORT_NAMES.includes(from) || AIRPORT_NAMES.includes(to);
 }
@@ -1250,6 +1400,7 @@ function openClientModal() {
   }
   pendingBookingId = null; // حجز جديد = رقم جديد
   hideBookingError();
+  resetBookingButton(); // زرار الحجز يرجع طبيعي لأي حجز جديد
   document.getElementById('client-modal').style.display = 'flex';
 }
 
@@ -1360,6 +1511,82 @@ function waitForAuth(ms) {
   });
 }
 
+// ====== أخطاء الحجز: رسالة عربية واحدة + بديل واتساب ======
+let isBookingSubmitting = false; // عشان الضغط المتكرر السريع ميعملش أكتر من حجز
+
+// Firebase جاهز للحجز فعلًا؟ (اتحمل + initialize + مرجع الداتابيز والأوث موجودين)
+function isBookingBackendReady() {
+  return typeof firebase !== 'undefined' && firebaseReady === true && !!db && !!auth;
+}
+
+function resetBookingButton() {
+  isBookingSubmitting = false;
+  const btn = document.getElementById('confirm-booking-btn');
+  if (btn) {
+    btn.disabled = false;
+    btn.textContent = '✅ تأكيد الحجز';
+  }
+}
+
+// مهلة للكتابة على Firebase: لو الشبكة بتمنع الاتصال الزرار ميفضلش واقف للأبد
+function withTimeout(promise, ms) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), ms);
+    Promise.resolve(promise).then(
+      (v) => { clearTimeout(t); resolve(v); },
+      (e) => { clearTimeout(t); reject(e); }
+    );
+  });
+}
+
+// رسالة واتساب فيها بيانات الحجز اللي العميل دخلها (من/إلى/التاريخ/العربية/السعر/الاسم/الرقم)
+function bookingWhatsAppLink() {
+  const val = (id) => {
+    const el = document.getElementById(id);
+    return el ? String(el.value || '').trim() : '';
+  };
+  const txt = (id) => {
+    const el = document.getElementById(id);
+    return el ? String(el.textContent || '').trim() : '';
+  };
+  const lines = [
+    'مرحبًا، عايز أحجز رحلة:',
+    'من: ' + txt('from-text'),
+    'إلى: ' + txt('to-text'),
+    'التاريخ: ' + (val('client-trip-date') || '-') + ' الساعة ' + (val('client-trip-time') || '-'),
+    'نوع العربية: ' + selectedCarType,
+    'السعر المعروض: ' + txt('price-est'),
+    'العنوان: ' + (val('client-pickup-address') || '-'),
+    'الاسم: ' + (val('client-name') || '-'),
+    'رقم التليفون: ' + (val('client-phone') || '-')
+  ];
+  return 'https://wa.me/' + SUPPORT_WHATSAPP_NUMBER + '?text=' + encodeURIComponent(lines.join('\n'));
+}
+
+// نفس مودال الأخطاء الموجود، بنغير عنوانه ونصه (وزرار الواتساب يظهر للحجز بس)
+function setBookingErrorModal(opts) {
+  const o = opts || {};
+  const title = document.getElementById('booking-error-title');
+  const detail = document.getElementById('booking-error-detail');
+  const wa = document.getElementById('booking-whatsapp-btn');
+  if (title) title.textContent = o.title || 'حصلت مشكلة';
+  if (detail) detail.textContent = o.detail || '';
+  if (wa) {
+    wa.style.display = o.whatsapp ? 'flex' : 'none';
+    if (o.whatsapp) wa.setAttribute('href', bookingWhatsAppLink());
+  }
+  document.getElementById('booking-error-modal').style.display = 'flex';
+}
+
+// أي فشل في الحجز بيوصل هنا: رسالة عربية واضحة + بديل واتساب، والخطأ الحقيقي في الكونسول بس
+function showBookingServiceUnavailable() {
+  setBookingErrorModal({
+    title: 'الخدمة مش متاحة دلوقتي',
+    detail: 'جرّب تاني أو احجز على واتساب على 0' + SUPPORT_WHATSAPP_NUMBER.replace(/^20/, '') + '. بياناتك اللي كتبتها لسه موجودة.',
+    whatsapp: true
+  });
+}
+
 function confirmBooking() {
   hideBookingError();
   const name = document.getElementById('client-name').value.trim();
@@ -1405,23 +1632,44 @@ function confirmBooking() {
     return;
   }
 
+  // أول ما يدوس: الزرار يتقفل ويقول "جاري الإرسال..." — ولو دوس تاني بسرعة مفيش حجز مكرر
   const btn = document.getElementById('confirm-booking-btn');
+  if (isBookingSubmitting) return;
+  isBookingSubmitting = true;
   btn.disabled = true;
-  btn.textContent = '⏳ جاري تجهيز الاتصال...';
-  if (!firebaseReady || !auth) { submitBooking(name, phoneClean, pickupAddress, tripDate, tripTime); return; }
+  btn.textContent = '⏳ جاري الإرسال...';
+
+  // 1) التحقق قبل الإرسال: Firebase اتحمل واتعمل له initialize، ومرجع الداتابيز موجود
+  if (!isBookingBackendReady()) {
+    console.error('Booking aborted: Firebase not ready', {
+      firebaseLoaded: typeof firebase !== 'undefined',
+      firebaseReady: firebaseReady,
+      hasDb: !!db,
+      hasAuth: !!auth
+    });
+    resetBookingButton();
+    showBookingServiceUnavailable();
+    return;
+  }
+
+  // بنستنى تسجيل الدخول المجهول (10 ثواني كحد أقصى) وبعدها نكتب الحجز
   waitForAuth(10000).then((user) => {
     if (!user) {
-      btn.disabled = false;
-      btn.textContent = '✅ تأكيد الحجز';
-      showBookingError('مفيش اتصال بالسيرفر، اتأكد من النت وجرب تاني');
+      console.error('Booking aborted: no auth user after 10s');
+      resetBookingButton();
+      showBookingServiceUnavailable();
       return;
     }
     submitBooking(name, phoneClean, pickupAddress, tripDate, tripTime);
+  }).catch((err) => {
+    console.error('Booking failed before save:', err);
+    resetBookingButton();
+    showBookingServiceUnavailable();
   });
 }
 
 function submitBooking(name, phoneClean, pickupAddress, tripDate, tripTime) {
-  if (!pendingBookingId) pendingBookingId = Date.now();
+  if (!pendingBookingId) pendingBookingId = Date.now(); // نفس الرقم لو كرر المحاولة، عشان الحجز ميتكررش
   const booking = {
     id: pendingBookingId,
     name,
@@ -1439,69 +1687,44 @@ function submitBooking(name, phoneClean, pickupAddress, tripDate, tripTime) {
     time: new Date().toLocaleString('ar-EG'),
     status: 'جديد',
     paymentMethod: getPayMethod(),
-    clientUid: auth.currentUser ? auth.currentUser.uid : null
+    clientUid: (auth && auth.currentUser) ? auth.currentUser.uid : null
   };
 
   const btn = document.getElementById('confirm-booking-btn');
   btn.disabled = true;
-  btn.textContent = '⏳ جاري الحجز...';
+  btn.textContent = '⏳ جاري الإرسال...';
 
-  const finishBooking = (savedToFirebase) => {
-    btn.disabled = false;
-    btn.textContent = '✅ تأكيد الحجز';
-    closeClientModal();
-    document.getElementById('client-name').value = '';
-    document.getElementById('client-phone').value = '';
-    document.getElementById('client-pickup-address').value = '';
-    if (savedToFirebase) {
-      // الحجز اتسجل بنجاح - نعرض شاشة تأكيد بسيطة بدل شاشة تتبع السائق
+  // 2) الكتابة كلها جوه try/catch: أي فشل → رسالة عربية + زرار واتساب، والخطأ الحقيقي في الكونسول بس
+  (async () => {
+    try {
+      if (!isBookingBackendReady()) throw new Error('firebase-not-ready');
+      await withTimeout(db.ref('bookings/' + booking.id).set(booking), 15000);
+
+      // نجح: نحدّث النسخة المحلية، نقفل الفورم ونمسحه، ونعرض شاشة التأكيد
+      saveBookingLocal(booking);
+      pendingBookingId = null;
+      isBookingSubmitting = false;
+      btn.textContent = '✅ تأكيد الحجز'; // بيفضل معطّل لحد ما يفتح حجز جديد
+      closeClientModal();
+      document.getElementById('client-name').value = '';
+      document.getElementById('client-phone').value = '';
+      document.getElementById('client-pickup-address').value = '';
       document.getElementById('success-msg').textContent =
         `هيتم التواصل معك على ${phoneClean} لتأكيد تفاصيل رحلتك. الدفع: ${booking.paymentMethod}.` +
         (booking.paymentMethod === 'كاش' ? '' : ' ابعت صورة التحويل على واتساب 01098403012');
       document.getElementById('booking-success-modal').classList.add('visible');
+      // تنبيه واتساب للمالك عبر Pipedream - مش حرج لو فشل، الحجز نفسه اتحفظ بالفعل
+      notifyWhatsAppNewBooking(booking);
+    } catch (err) {
+      // الخطأ الحقيقي للتشخيص بس، مش بيتعرض للمستخدم
+      console.error('Booking save failed:', err);
+      // مفيش حفظ محلي عند الفشل: العميل يشوف الخطأ وبديل الواتساب بس،
+      // وميحصلش حجز وهمي في "رحلاتي" المكتب مش وصله
+      pendingBookingId = null;
+      resetBookingButton();            // الزرار يرجع طبيعي عشان يقدر يجرب تاني
+      showBookingServiceUnavailable(); // رسالة عربية + زرار واتساب، والفورم زي ما هو
     }
-    // لو فشل الحفظ على Firebase، مودال الخطأ (booking-error-modal) هو اللي ظاهر بالفعل ومفيهوش داعي لعرض تأكيد فوقه
-  };
-
-  if (firebaseReady && db) {
-    // نحفظ الحجز في Firebase تحت /bookings/{id} علشان يبقى متاح من أي جهاز وللأدمن مباشرة
-    // بنحط مهلة 8 ثواني: لو الاتصال بـ Firebase علّق (شبكة بتمنع الـ WebSocket مثلاً)
-    // الزرار مش هيفضل واقف للأبد - هيرجع لحفظ محلي ويوضحلك في التوست
-    const timeoutPromise = new Promise((_, reject) => {
-      setTimeout(() => reject(new Error('timeout')), 15000);
-    });
-
-    Promise.race([db.ref('bookings/' + booking.id).set(booking), timeoutPromise])
-      .then(() => {
-        // نحدث النسخة المحلية كمان (كـ cache للعرض السريع)
-        saveBookingLocal(booking);
-        pendingBookingId = null;
-        finishBooking(true);
-        // نبعت تنبيه واتساب فوري عبر Pipedream - مش حرج لو فشل (الحجز نفسه اتحفظ بنجاح بالفعل)
-        notifyWhatsAppNewBooking(booking);
-      })
-      .catch((err) => {
-        console.error('Firebase save error:', err);
-        // فشل الحفظ على فايربيز (أو استنى كتير) - نحفظ محلياً كـ fallback عشان الحجز ميضيعش
-        saveBookingLocal(booking);
-        const detail = err.message === 'timeout'
-          ? 'السبب: الاتصال بسيرفر Firebase استغرق أكتر من 15 ثانية (timeout). ده غالباً بسبب الشبكة بتمنع الاتصال، أو Realtime Database لسه مش متظبطة صح.'
-          : 'كود الخطأ: ' + (err.code || 'غير معروف') + '\nالتفاصيل: ' + err.message;
-        document.getElementById('booking-error-detail').textContent = detail;
-        document.getElementById('booking-error-modal').style.display = 'flex';
-        finishBooking(false);
-      });
-  } else {
-    // Firebase مش مضبوط أو فشل التحميل من البداية - نحفظ محلياً بس، ولازم نوضح ده بوضوح للمستخدم
-    saveBookingLocal(booking);
-    document.getElementById('booking-error-detail').textContent =
-      'السبب: مكتبة Firebase مقدرتش تتحمل في المتصفح أصلاً (firebaseReady = false من ساعة ما الصفحة فتحت). ' +
-      'الاحتمالات: 1) في إضافة أو إعداد على المتصفح بيمنع تحميل سكريبتات من gstatic.com. ' +
-      '2) في مشكلة في الشبكة وقت تحميل الصفحة. ' +
-      'جرب تفتح الصفحة من متصفح تاني أو تقفل أي مانع إعلانات (Ad blocker) وجرب تاني.';
-    document.getElementById('booking-error-modal').style.display = 'flex';
-    finishBooking(false);
-  }
+  })();
 }
 
 // ========== لوحة الأدمن (Firebase Authentication حقيقي - إيميل + كلمة سر) ==========
@@ -1543,10 +1766,12 @@ function switchAdminTab(tab) {
 
 function openAdminPanel() {
   if (!firebaseReady) {
-    document.getElementById('booking-error-detail').textContent =
-      'مكتبة Firebase مقدرتش تتحمل في المتصفح أصلاً (firebaseReady = false). ' +
-      'جرب تفتح الصفحة من متصفح تاني، أو اقفل أي مانع إعلانات (Ad blocker)، أو تأكد إن النت شغال، وجرب تاني.';
-    document.getElementById('booking-error-modal').style.display = 'flex';
+    console.error('Admin panel: Firebase not loaded');
+    setBookingErrorModal({
+      title: 'الخدمة مش متاحة دلوقتي',
+      detail: 'مكتبة Firebase مقدرتش تتحمل في المتصفح. جرب تفتح الصفحة من متصفح تاني، أو اقفل أي مانع إعلانات، أو تأكد إن النت شغال، وجرب تاني.',
+      whatsapp: false
+    });
     return;
   }
   if (!window.__authReady) {
@@ -2046,6 +2271,9 @@ function toggleMenu() {
 function showNotif() {
   showToast('🔔 مفيش إشعارات جديدة');
 }
+
+// إعدادات/أسعار ثابتة: بتتقرأ من الكاش/Firebase (TTL ساعة) وتتطبق على القيم المدمجة
+loadStaticSettings();
 
 // INIT
 window.onload = () => {
