@@ -1,8 +1,7 @@
 Safariat X — Project Guidelines
 Project Structure
-Single HTML file only: index.html
-Do NOT create separate CSS or JS files
-All styles and scripts must stay inside the HTML file
+index.html (markup) + app.js (all app logic) + styles.css (all styles) + sw.js (service worker), plus manifest.json, privacy.html and the two icons
+Do NOT split these into more files or add new files
 Design Rules
 Language: Arabic, RTL layout always
 Primary color: #d97757 (terracotta)
@@ -25,6 +24,7 @@ WhatsApp Notifications
 New bookings trigger a fire-and-forget webhook call to a Pipedream endpoint
 Pipedream forwards the message to a WhatsApp group via Green API
 No secrets/API keys are stored in index.html — only the public Pipedream webhook URL is client-side
+- Booking errors (Dec 2026): the booking is only sent when Firebase is really initialized (firebaseReady + db + auth); any failure is caught and shows one Arabic message in the existing error modal ("الخدمة مش متاحة دلوقتي") plus an "احجز على واتساب" button that opens wa.me with the booking details prefilled (SUPPORT_WHATSAPP_NUMBER). The real error goes to console.error only, the form keeps its values, and the button re-enables for a retry — and no local booking record is kept on failure, so nothing shows up in رحلاتي that never reached the office
 Never hardcode Firebase Admin SDK keys or Green API tokens into index.html
 Driver Registration (Nov 2026)
 - Driver self-registration was removed from the app at the owner's request: no signup form, no signup button, no signup code
@@ -38,7 +38,7 @@ Security Hardening (Nov 2026)
 - New admin passwords must be 12+ characters
 - The WhatsApp webhook payload now includes v:2 and the booking id so the receiver can verify the booking exists and de-duplicate
 - firebase-rules.json is NOT deployed by the hosting workflow - apply it in Firebase Console > Realtime Database > Rules (or `firebase deploy --only database`)
-- sw.js CACHE_NAME must be bumped on every deploy, otherwise clients keep the cached app.js
+- sw.js CACHE_VERSION must be bumped on every deploy, otherwise clients keep the cached app.js
 
 Maps (Dec 2026)
 - الخريطة MapLibre GL بستايل OpenFreeMap (بيانات OpenStreetMap): مجانية للاستخدام التجاري، من غير مفتاح ولا حساب ولا كارت
@@ -48,6 +48,13 @@ Maps (Dec 2026)
 - زرار دبوس جنب خانة الوجهة بيفتح وضع "حدد على الخريطة" على طول
 - لو الخريطة مش اتحملت (متصفح من غير WebGL أو شبكة)، الصفحة بتكمل شغل: اختيار المدينة والسعر والحجز كلهم شغالين
 - reverse geocoding للدبوس على الخريطة لسه على Nominatim (مجاني)
+
+Caching (Dec 2026)
+- app.js: getCached(key, fetchFn, ttlMs) — localStorage cache, keys prefixed sx_cache_, each entry stores { t, v }; 1h TTL for settings/prices (SX_CACHE_TTL_MS). A fresh copy returns with no network, a stale copy returns immediately and refreshes in the background, corrupt JSON is dropped and re-fetched, and a failed fetch falls back to the built-in values
+- Never cached: bookings, user data, driver requests, anything from the admin panel, and any final booking price (it is computed and verified at booking time)
+- Optional /settings node in Firebase overrides carRates, longTripKm, airportMinPrice, roadFactor, distances, cityDistances — validated field by field, falls back to the built-in tables; set SX_SETTINGS_PATH = null in app.js to disable it
+- sw.js: Cache First for the app shell, Firebase requests always go to the network and are never cached, offline Arabic fallback page, old caches deleted in activate
+- Manual clear: sxCacheClear() and sxCacheInfo() in the console; for the SW cache: caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k))))
 
 Security Notes
 Never expose Firebase Admin SDK service account keys anywhere in chat, code, or client-side files
