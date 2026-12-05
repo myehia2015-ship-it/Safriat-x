@@ -196,8 +196,9 @@
   <div id="booking-error-modal" style="position:fixed;inset:0;z-index:950;background:rgba(0,0,0,0.85);display:none;align-items:center;justify-content:center;padding:1.5rem;">
     <div style="background:var(--surface);border-radius:24px;padding:1.5rem;width:100%;max-width:360px;border:2px solid #ff4444;text-align:center;">
       <div style="font-size:2.5rem;margin-bottom:0.8rem;">⚠️</div>
-      <div style="font-size:1rem;font-weight:900;margin-bottom:0.8rem;color:#ff6666;">الحجز اتحفظ على جهازك بس، مش على السيرفر</div>
-      <div id="booking-error-detail" style="font-size:0.8rem;color:var(--muted);background:var(--card);border-radius:12px;padding:0.8rem;margin-bottom:1rem;word-break:break-word;text-align:left;direction:ltr;"></div>
+      <div id="booking-error-title" style="font-size:1rem;font-weight:900;margin-bottom:0.8rem;color:#ff6666;">الخدمة مش متاحة دلوقتي</div>
+      <div id="booking-error-detail" style="font-size:0.85rem;color:var(--muted);background:var(--card);border-radius:12px;padding:0.8rem;margin-bottom:1rem;word-break:break-word;text-align:center;direction:rtl;"></div>
+      <a id="booking-whatsapp-btn" href="#" target="_blank" rel="noopener" style="display:none;align-items:center;justify-content:center;gap:0.5rem;width:100%;padding:0.9rem;background:#25D366;border:none;border-radius:14px;color:#fff;font-family:'Cairo',sans-serif;font-size:0.9rem;font-weight:700;text-decoration:none;margin-bottom:0.6rem;"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15L2 22l5.2-1.4A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1-1.4-.7-2.4-1.3-3.3-2.9-.1-.2 0-.4.1-.5l.4-.5.2-.4v-.4l-.8-1.9c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3-.7.7-1 1.5-1 2.4 0 1 .6 2 1.1 2.7 1.3 1.8 2.9 3 4.9 3.8 1.7.6 2.3.5 3.1.3.9-.2 1.7-.8 1.9-1.6.1-.4.1-.7 0-.8z"/></svg> احجز على واتساب</a>
       <button onclick="document.getElementById('booking-error-modal').style.display='none'" style="width:100%;padding:0.9rem;background:linear-gradient(135deg,#2f78c4,#6aa6e3);border:none;border-radius:14px;color:#fff;font-family:'Cairo',sans-serif;font-size:0.9rem;font-weight:700;cursor:pointer;">تمام، فهمت</button>
     </div>
   </div>
