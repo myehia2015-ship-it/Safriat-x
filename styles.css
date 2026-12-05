@@ -603,3 +603,9 @@
     .input-row { padding-top: 0.55rem; padding-bottom: 0.55rem; }
     .car-type { padding-top: 0.45rem; padding-bottom: 0.45rem; }
   }
+
+
+  /* إصلاحات الموبايل الصغير مع الخط الكبير */
+  .location-pill { max-width: calc(100% - 8rem); }
+  .location-pill #location-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #client-trip-date, #client-trip-time { min-width: 0; max-width: 100%; }
