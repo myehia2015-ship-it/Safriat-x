@@ -559,9 +559,10 @@ function showToast(msg) {
   if (!toast) {
     toast = document.createElement('div');
     toast.id = 'toast-msg';
-    toast.style.cssText = 'position:fixed;top:5rem;left:50%;transform:translateX(-50%);pointer-events:none;max-width:90vw;background:#222;color:#fff;padding:0.7rem 1.2rem;border-radius:50px;font-size:0.9rem;font-weight:600;z-index:9999;box-shadow:0 4px 20px rgba(0,0,0,0.4);transition:opacity 0.3s;white-space:normal;text-align:center;font-family:Cairo,sans-serif;border:1px solid rgba(47,120,196,0.3);';
+    toast.style.cssText = 'position:fixed;top:5rem;left:50%;transform:translateX(-50%);pointer-events:none;width:max-content;max-width:90vw;background:#222;color:#fff;padding:0.7rem 1.2rem;border-radius:50px;font-size:0.9rem;font-weight:600;z-index:9999;box-shadow:0 4px 20px rgba(0,0,0,0.4);transition:opacity 0.3s;white-space:normal;text-align:center;font-family:Cairo,sans-serif;border:1px solid rgba(47,120,196,0.3);';
     document.body.appendChild(toast);
   }
+  toast.style.top = '5rem'; toast.style.bottom = 'auto';
   toast.textContent = msg;
   toast.style.opacity = '1';
   clearTimeout(toast._t);
@@ -1485,7 +1486,16 @@ function showBookingError(msg, fieldId) {
   if (navigator.vibrate) navigator.vibrate(120);
   const f = fieldId && document.getElementById(fieldId);
   if (f) f.focus();
-  box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  if (f) {
+    // الخانة الغلط تبقى باينة مع الرسالة (الرسالة تحت والخانة فوق على الموبايل)
+    f.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    showToast(msg);
+    // الرسالة تحت عشان متغطيش الخانة الغلط
+    const t = document.getElementById('toast-msg');
+    if (t) { t.style.top = 'auto'; t.style.bottom = '6rem'; }
+  } else {
+    box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
 }
 function hideBookingError() {
   const box = document.getElementById('booking-form-error');
