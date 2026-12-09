@@ -16,10 +16,41 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Deploy Realtime Database rules
+      - name: Deploy via firebase CLI
+        continue-on-error: true
         env:
           SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFARIAT_X }}
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
         run: |
           printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
           npx --yes firebase-tools@13 deploy --only database --project safariat-x --non-interactive
+      - name: Deploy rules through the Realtime Database REST API
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFARIAT_X }}
+        run: |
+          npm i --silent google-auth-library
+          cat > "$RUNNER_TEMP/deploy-rules.mjs" <<'JS'
+          import fs from 'node:fs';
+          import { JWT } from 'google-auth-library';
+          const creds = JSON.parse(process.env.SERVICE_ACCOUNT);
+          const jwt = new JWT({
+            email: creds.client_email,
+            key: creds.private_key,
+            scopes: [
+              'https://www.googleapis.com/auth/firebase.database',
+              'https://www.googleapis.com/auth/userinfo.email',
+            ],
+          });
+          const { access_token } = await jwt.authorize();
+          const rules = fs.readFileSync('firebase-rules.json', 'utf8');
+          JSON.parse(rules);
+          const res = await fetch(
+            'https://safariat-x-default-rtdb.firebaseio.com/.settings/rules.json?access_token=' + access_token,
+            { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: rules }
+          );
+          const text = await res.text();
+          console.log('PUT status', res.status, text.slice(0, 400));
+          if (!res.ok) process.exit(1);
+          console.log('rules deployed');
+          JS
+          node "$RUNNER_TEMP/deploy-rules.mjs"
