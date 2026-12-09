@@ -70,14 +70,13 @@ jobs:
             return body.access_token;
           }
 
-          async function legacyPut(tok, param) {
-            const res = await fetch(`${DB_URL}${RULES_PATH}?${param}=${encodeURIComponent(tok)}`, {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: repoRulesText,
-            });
+          async function legacyPut(tok, base, how) {
+            const url = how === 'header' ? `${base}${RULES_PATH}` : `${base}${RULES_PATH}?${how}=${encodeURIComponent(tok)}`;
+            const headers = { 'Content-Type': 'application/json' };
+            if (how === 'header') headers.Authorization = 'Bearer ' + tok;
+            const res = await fetch(url, { method: 'PUT', headers, body: repoRulesText });
             const text = await res.text();
-            log(`PUT via ${param}:`, res.status, text.slice(0, 500));
+            log(`PUT ${base} via ${how}:`, res.status, text.slice(0, 400));
             return res.ok;
           }
 
@@ -103,8 +102,10 @@ jobs:
           }
 
           async function liveRules(tok) {
-            for (const param of ['auth', 'access_token']) {
-              const res = await fetch(`${DB_URL}${RULES_PATH}?${param}=${encodeURIComponent(tok)}`);
+            for (const param of ['header', 'auth']) {
+              const url = param === 'header' ? `${DB_URL}${RULES_PATH}` : `${DB_URL}${RULES_PATH}?auth=${encodeURIComponent(tok)}`;
+              const headers = param === 'header' ? { Authorization: 'Bearer ' + tok } : {};
+              const res = await fetch(url, { headers });
               const text = await res.text();
               log(`live rules read via ${param}:`, res.status);
               if (res.ok) {
@@ -127,8 +128,24 @@ jobs:
           } catch (e) {
             log('tokeninfo failed:', String(e));
           }
-          let published = await legacyPut(tok, 'auth');
-          if (!published) published = await legacyPut(tok, 'access_token');
+          let dbUrl = DB_URL;
+          try {
+            const inst = await fetch('https://firebasedatabase.googleapis.com/v1/projects/' + PROJECT + '/locations/-/instances', {
+              headers: { Authorization: 'Bearer ' + tok },
+            });
+            const instText = await inst.text();
+            log('instances:', inst.status, instText.slice(0, 800));
+            const parsed = JSON.parse(instText);
+            const list = parsed.instances || [];
+            const found = list.find((i) => i.name && i.name.endsWith('/' + DB_INSTANCE)) || list[0];
+            if (found && found.databaseUrl) dbUrl = found.databaseUrl.replace(/\/$/, '');
+            log('using database url:', dbUrl);
+          } catch (e) {
+            log('instance lookup failed:', String(e));
+          }
+          let published = await legacyPut(tok, dbUrl, 'header');
+          if (!published) published = await legacyPut(tok, dbUrl, 'auth');
+          if (!published && dbUrl !== DB_URL) published = await legacyPut(tok, DB_URL, 'header');
           if (!published) published = await rulesApi(tok);
 
           if (!published) {
