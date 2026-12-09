@@ -1438,13 +1438,16 @@ document.addEventListener('DOMContentLoaded', () => {
   if (tEl) tEl.addEventListener('change', updateDateTimeSummary);
 });
 
-// بيبعت تفاصيل الحجز لـ Pipedream عشان يوصل تنبيه واتساب فوري للأدمن
+// بيبعت تفاصيل الحجز لسكربت التنبيه (Google Apps Script) عشان يوصل تنبيه تليجرام فوري للأدمن
 // "Fire and forget": مش بنستنى الرد ولا بنوقف حاجة لو فشل، التنبيه ثانوي والحجز الأساسي اتحفظ بالفعل
-const WHATSAPP_NOTIFY_WEBHOOK = 'https://eoe0fxotq1s9e1m.m.pipedream.net';
-function notifyWhatsAppNewBooking(booking) {
-  fetch(WHATSAPP_NOTIFY_WEBHOOK, {
+// mode: no-cors + text/plain = simple request من غير CORS preflight (Apps Script مش بيرد على OPTIONS)
+const BOOKING_NOTIFY_WEBHOOK = 'https://script.google.com/macros/s/AKfycbw9bnJX83QpRuQBdSWP0s_tU-oMS-2Bb0gtbywcwxKB_6dkerLCRclSF7qJNotFqUUNdg/exec';
+function notifyNewBooking(booking) {
+  fetch(BOOKING_NOTIFY_WEBHOOK, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    mode: 'no-cors',
+    keepalive: true,
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({
       v: 2,
       id: booking.id,
@@ -1462,7 +1465,7 @@ function notifyWhatsAppNewBooking(booking) {
     })
   }).catch((err) => {
     // فشل إرسال التنبيه مش بيأثر على الحجز خالص - بس نسجله في الكونسول للمراجعة
-    console.error('تعذر إرسال تنبيه واتساب:', err);
+    console.error('تعذر إرسال تنبيه الحجز:', err);
   });
 }
 
@@ -1720,7 +1723,7 @@ function submitBooking(name, phoneClean, pickupAddress, tripDate, tripTime) {
         (booking.paymentMethod === 'كاش' ? '' : ' ابعت صورة التحويل على واتساب 01098403012');
       document.getElementById('booking-success-modal').classList.add('visible');
       // تنبيه واتساب للمالك عبر Pipedream - مش حرج لو فشل، الحجز نفسه اتحفظ بالفعل
-      notifyWhatsAppNewBooking(booking);
+      notifyNewBooking(booking);
     } catch (err) {
       // الخطأ الحقيقي للتشخيص بس، مش بيتعرض للمستخدم
       console.error('Booking save failed:', err);
