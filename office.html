@@ -35,5 +35,108 @@ try {
   fallback('المكتب محتاج تحميل جزء إضافي من الشبكة ومعرفش يوصّله.');
 }
 </script>
+<script>
+/* ==== قسم حسابات العملاء (بيقرأ من Firebase) ====
+   قسم إضافي فوق "العملاء المحتملون" في تبويب العملاء.
+   البيانات: /customers/<phone> = {id,name,phone,clientUid,createdAt,updatedAt,verified,source}
+             /customerPhotos/<phone> = {data: "data:image/jpeg;base64,...", updatedAt}
+   ملاحظة: السكربت ده مضاف على النسخة المبنية من المكتب، فلازم يتنقل لسورس المكتب عند أول بناء جديد. */
+(function () {
+  var ROUTE = '/leads', SEC = 'sx-customers', sec = null, loading = false;
+
+  function fb() {
+    try {
+      if (window.firebase && window.firebase.app && window.firebase.apps && window.firebase.apps.length) return window.firebase.app('office');
+    } catch (e) {}
+    return null;
+  }
+  function route() { return (location.hash || '#/').replace(/^#/, '') || '/'; }
+  function mk(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function day(ts) { if (!ts) return ''; var d = new Date(ts); return isNaN(d) ? '' : d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' }); }
+
+  function build() {
+    var s = mk('section', 'k-group');
+    s.id = SEC;
+    s.appendChild(mk('h2', 'k-gh', 'حسابات العملاء'));
+    var bar = mk('div', 'of-boardbar');
+    var btn = mk('button', 'file-button is-compact', 'تحديث');
+    btn.type = 'button';
+    btn.onclick = function () { load(s); };
+    bar.appendChild(btn);
+    s.appendChild(bar);
+    var list = mk('div', 'of-leads');
+    list.id = SEC + '-list';
+    s.appendChild(list);
+    s.appendChild(mk('p', 'k-caption', 'الحسابات دي محفوظة على السيرفر وبتظهر على أي جهاز. القسم اللي تحت (العملاء المحتملون) لسه محفوظ على الجهاز ده بس.'));
+    return s;
+  }
+
+  function mount() {
+    if (route() !== ROUTE) {
+      if (sec && sec.parentNode) sec.parentNode.removeChild(sec);
+      return;
+    }
+    var main = document.querySelector('main.k-card');
+    if (!main) return;
+    var cur = document.getElementById(SEC);
+    if (cur && cur.parentNode === main) return;
+    if (cur && cur.parentNode) cur.parentNode.removeChild(cur);
+    sec = build();
+    var lead = null, kids = main.children, i;
+    for (i = 0; i < kids.length; i++) {
+      var h = kids[i].querySelector ? kids[i].querySelector('h2') : null;
+      if (h && h.textContent && h.textContent.indexOf('العملاء المحتملون') >= 0) { lead = kids[i]; break; }
+    }
+    if (lead && lead.parentNode) lead.parentNode.insertBefore(sec, lead); else main.appendChild(sec);
+    load(sec);
+  }
+
+  function load(s) {
+    if (loading) return;
+    var list = s.querySelector('#' + SEC + '-list');
+    if (!list) return;
+    var app = fb();
+    if (!app) { list.innerHTML = ''; list.appendChild(mk('p', 'of-quiet', 'المكتب لسه بيحمّل، استنى لحظة...')); return; }
+    loading = true;
+    var db = window.firebase.database(app);
+    db.ref('customers').once('value').then(function (snap) {
+      var v = snap.val() || {}, rows = [];
+      Object.keys(v).forEach(function (k) { var c = v[k] || {}; c.__key = k; rows.push(c); });
+      rows.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+      loading = false;
+      list.innerHTML = '';
+      if (!rows.length) { list.appendChild(mk('p', 'of-quiet', 'مفيش حسابات عملاء على السيرفر لسه.')); return; }
+      rows.forEach(function (c) {
+        var card = mk('div', 'of-lead');
+        var nm = mk('div', 'of-lead-name');
+        var img = mk('img');
+        img.alt = '';
+        img.style.cssText = 'width:36px;height:36px;border-radius:50%;object-fit:cover;background:#f1ece8;flex:0 0 auto';
+        nm.appendChild(img);
+        nm.appendChild(document.createTextNode(c.name || 'بدون اسم'));
+        card.appendChild(nm);
+        card.appendChild(mk('div', 'of-card-meta', (c.phone || '') + (c.createdAt ? ' · ' + day(c.createdAt) : '')));
+        var tags = mk('div', 'of-card-tags');
+        tags.appendChild(mk('span', 'of-card-hand', c.verified === true ? 'مؤكد' : 'غير مؤكد'));
+        card.appendChild(tags);
+        list.appendChild(card);
+        db.ref('customerPhotos/' + c.__key).once('value').then(function (ps) {
+          var d = (ps.val() || {}).data;
+          if (d) img.src = d;
+        }).catch(function () {});
+      });
+    }).catch(function (err) {
+      loading = false;
+      list.innerHTML = '';
+      var m = String((err && (err.code || err.message)) || '');
+      list.appendChild(mk('p', 'of-quiet', /permission|denied/i.test(m) ? 'سجّل دخول المكتب عشان تشوف حسابات العملاء.' : 'مقدرناش نقرأ الحسابات دلوقتي. جرّب زرار تحديث.'));
+    });
+  }
+
+  setInterval(mount, 1500);
+  window.addEventListener('hashchange', function () { setTimeout(mount, 250); });
+  setTimeout(mount, 1500);
+})();
+</script>
 </body>
 </html>
