@@ -1,13 +1,14 @@
 name: Deploy database rules
+
 on:
   push:
     branches:
       - main
     paths:
       - firebase-rules.json
-      - firebase.json
       - .github/workflows/rules-rest.yml
   workflow_dispatch:
+
 jobs:
   rules:
     runs-on: ubuntu-latest
@@ -15,8 +16,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
-      - name: Deploy rules through the Realtime Database REST API
+          node-version: '22'
+      - name: Publish rules through the Firebase Rules API
         env:
           SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFARIAT_X }}
         run: |
@@ -24,44 +25,138 @@ jobs:
           import crypto from 'node:crypto';
           import fs from 'node:fs';
 
-          const creds = JSON.parse(process.env.SERVICE_ACCOUNT);
-          const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-          const now = Math.floor(Date.now() / 1000);
-          const header = b64({ alg: 'RS256', typ: 'JWT' });
-          const claim = b64({
-            iss: creds.client_email,
-            scope: 'https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email',
-            aud: 'https://oauth2.googleapis.com/token',
-            iat: now,
-            exp: now + 3600,
-          });
-          const signer = crypto.createSign('RSA-SHA256');
-          signer.update(header + '.' + claim);
-          const assertion = header + '.' + claim + '.' + signer.sign(creds.private_key, 'base64url');
+          const PROJECT = 'safariat-x';
+          const DB_INSTANCE = 'safariat-x-default-rtdb';
+          const creds = JSON.parse(process.env.SERVICE_ACCOUNT || '{}');
+          const repoRulesText = fs.readFileSync('firebase-rules.json', 'utf8');
+          const repoRules = JSON.parse(repoRulesText);
 
-          const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: new URLSearchParams({
-              grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-              assertion,
-            }),
-          });
-          const tokenBody = await tokenRes.json();
-          if (!tokenBody.access_token) {
-            console.log('token request failed', tokenRes.status, JSON.stringify(tokenBody).slice(0, 500));
+          const log = (...a) => console.log(...a);
+          log('service account:', creds.client_email || '(missing)');
+          if (!creds.client_email || !creds.private_key) {
+            log('FATAL: the FIREBASE_SERVICE_ACCOUNT_SAFARIAT_X secret is missing or not a service-account JSON key.');
             process.exit(1);
           }
 
-          const rules = fs.readFileSync('firebase-rules.json', 'utf8');
-          JSON.parse(rules);
-          const res = await fetch(
-            'https://safariat-x-default-rtdb.firebaseio.com/.settings/rules.json?access_token=' + tokenBody.access_token,
-            { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: rules }
-          );
-          const text = await res.text();
-          console.log('PUT status', res.status, text.slice(0, 500));
-          if (!res.ok) process.exit(1);
-          console.log('rules deployed');
+          const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+          async function token(scopes) {
+            const now = Math.floor(Date.now() / 1000);
+            const header = b64({ alg: 'RS256', typ: 'JWT' });
+            const claim = b64({ iss: creds.client_email, scope: scopes, aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 });
+            const signer = crypto.createSign('RSA-SHA256');
+            signer.update(header + '.' + claim);
+            const assertion = header + '.' + claim + '.' + signer.sign(creds.private_key, 'base64url');
+            const res = await fetch('https://oauth2.googleapis.com/token', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+              body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),
+            });
+            const body = await res.json();
+            if (!body.access_token) {
+              log('token request failed', res.status, JSON.stringify(body).slice(0, 400));
+              process.exit(1);
+            }
+            log('token ok, granted scope:', body.scope);
+            return body.access_token;
+          }
+
+          const SCOPES = [
+            'https://www.googleapis.com/auth/firebase',
+            'https://www.googleapis.com/auth/firebase.database',
+            'https://www.googleapis.com/auth/cloud-platform',
+          ].join(' ');
+
+          async function api(tok, method, url, payload) {
+            const res = await fetch(url, {
+              method,
+              headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
+              body: payload ? JSON.stringify(payload) : undefined,
+            });
+            const text = await res.text();
+            let json = null;
+            try { json = text ? JSON.parse(text) : null; } catch { /* keep raw */ }
+            return { ok: res.ok, status: res.status, text, json };
+          }
+
+          const norm = (o) => JSON.stringify(o);
+
+          async function verify(tok, label) {
+            const rel = await api(tok, 'GET', `https://firebaserules.googleapis.com/v1/projects/${PROJECT}/releases/firebase-database.${DB_INSTANCE}`);
+            if (!rel.ok) {
+              log(`[${label}] release read failed`, rel.status, rel.text.slice(0, 400));
+              return false;
+            }
+            const rulesetName = rel.json.rulesetName;
+            const rs = await api(tok, 'GET', `https://firebaserules.googleapis.com/v1/${rulesetName}`);
+            if (!rs.ok) {
+              log(`[${label}] ruleset read failed`, rs.status, rs.text.slice(0, 400));
+              return false;
+            }
+            const published = JSON.parse(rs.json.source.files[0].content);
+            const same = norm(published) === norm(repoRules);
+            log(`[${label}] published release: ${rel.json.name}`);
+            log(`[${label}] published ruleset: ${rulesetName} (${rs.json.createTime})`);
+            log(`[${label}] live rules match the repo file: ${same ? 'YES' : 'NO'}`);
+            if (!same) {
+              log('repo   :', norm(repoRules).slice(0, 300));
+              log('live   :', norm(published).slice(0, 300));
+            }
+            return same;
+          }
+
+          async function viaRulesApi(tok) {
+            const created = await api(tok, 'POST', `https://firebaserules.googleapis.com/v1/projects/${PROJECT}/rulesets`, {
+              source: { files: [{ name: 'firebase-rules.json', content: repoRulesText }] },
+            });
+            if (!created.ok) {
+              log('ruleset create failed', created.status, created.text.slice(0, 600));
+              return { ok: false, status: created.status };
+            }
+            const rulesetName = created.json.name;
+            log('created ruleset', rulesetName);
+            const releaseName = `projects/${PROJECT}/releases/firebase-database.${DB_INSTANCE}`;
+            const updated = await api(tok, 'PATCH', `https://firebaserules.googleapis.com/v1/${releaseName}?updateMask=rulesetName`, {
+              release: { name: releaseName, rulesetName },
+            });
+            if (!updated.ok) {
+              log('release update failed', updated.status, updated.text.slice(0, 600));
+              return { ok: false, status: updated.status };
+            }
+            log('release updated:', releaseName);
+            return { ok: true };
+          }
+
+          async function viaLegacyRest(tok) {
+            const res = await fetch(`https://${DB_INSTANCE}.firebaseio.com/.settings/rules.json?access_token=${tok}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: repoRulesText,
+            });
+            const text = await res.text();
+            log('legacy REST PUT status', res.status, text.slice(0, 400));
+            return res.ok;
+          }
+
+          const tok = await token(SCOPES);
+          let published = false;
+
+          const primary = await viaRulesApi(tok);
+          if (primary.ok) {
+            published = await verify(tok, 'rules-api');
+          }
+
+          if (!published) {
+            log('falling back to the legacy Realtime Database rules endpoint');
+            const legacy = await viaLegacyRest(tok);
+            if (legacy) published = await verify(tok, 'legacy');
+          }
+
+          if (!published) {
+            log('FAILED: the service account could not publish the database rules.');
+            log('Fix: grant ' + creds.client_email + ' the role roles/firebaserules.admin (Firebase Rules Admin) on project ' + PROJECT + '.');
+            process.exit(1);
+          }
+          log('rules deployed and verified against the repo file');
+
           JS
           node deploy-rules.mjs
