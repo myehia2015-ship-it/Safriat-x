@@ -1,0 +1,23 @@
+name: Deploy database rules
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - firebase-rules.json
+      - .github/workflows/deploy-rules.yml
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Deploy Realtime Database rules
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFARIAT_X }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: |
+          printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          npx --yes firebase-tools@13 deploy --only database --project safariat-x --non-interactive
