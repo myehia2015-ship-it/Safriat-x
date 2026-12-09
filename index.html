@@ -277,6 +277,7 @@
 
   <!-- لوحة الأدمن -->
   <div id="admin-panel" style="position:fixed;inset:0;z-index:700;background:var(--bg);display:none;flex-direction:column;overflow-y:auto;">
+    <a href="office.html" style="display:block;position:sticky;top:0;z-index:900;margin:0 0 0.6rem;padding:1.1rem 1rem;border-radius:0 0 18px 18px;background:linear-gradient(135deg,#2f78c4,#6aa6e3);color:#fff;text-align:center;font-family:'Cairo',sans-serif;font-size:1.15rem;font-weight:900;text-decoration:none;box-shadow:0 8px 22px rgba(47,120,196,0.45);"><span style="display:block;">ادخل المكتب ثلاثي الأبعاد</span><span style="display:block;font-size:0.82rem;font-weight:600;opacity:0.95;margin-top:0.3rem;">المقر والمهام والحجوزات الحقيقية</span></a>
     <div style="background:var(--surface);padding:1rem 1.2rem;display:flex;align-items:center;gap:1rem;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:10;">
       <button onclick="closeAdminPanel()" style="background:var(--card);border:1px solid var(--border);border-radius:10px;padding:0.5rem 0.9rem;color:var(--text);font-family:'Cairo',sans-serif;cursor:pointer;">← رجوع</button>
       <div style="font-size:1.1rem;font-weight:900;">🛡️ لوحة الأدمن</div>
@@ -289,7 +290,6 @@
       <button id="admin-tab-bookings-btn" onclick="switchAdminTab('bookings')" style="flex:1;padding:0.7rem;border-radius:12px;border:1px solid var(--accent);background:rgba(47,120,196,0.15);color:var(--accent);font-family:'Cairo',sans-serif;font-size:0.85rem;font-weight:700;cursor:pointer;">📋 الحجوزات</button>
       <button id="admin-tab-drivers-btn" onclick="switchAdminTab('drivers')" style="flex:1;padding:0.7rem;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--text);font-family:'Cairo',sans-serif;font-size:0.85rem;font-weight:700;cursor:pointer;">🚗 السائقين <span id="pending-drivers-badge" style="display:none;background:#ff4444;color:#fff;border-radius:50px;padding:0.1rem 0.5rem;font-size:0.7rem;margin-right:0.3rem;"></span></button>
     </div>
-    <a href="office.html" style="display:block;margin:1rem 1rem 0;padding:1rem;border-radius:16px;background:linear-gradient(135deg,#2f78c4,#6aa6e3);color:#fff;text-align:center;font-family:'Cairo',sans-serif;font-size:1.05rem;font-weight:900;text-decoration:none;box-shadow:0 6px 18px rgba(47,120,196,0.35);">🏢 ادخل المكتب ثلاثي الأبعاد<span style="display:block;font-size:0.78rem;font-weight:600;opacity:0.9;margin-top:0.25rem;">المقر والمهام والحجوزات الحقيقية في مكان واحد</span></a>
     <div id="admin-tab-bookings" style="padding:1rem;">
       <div id="bookings-list"></div>
       <div id="no-bookings" style="text-align:center;padding:3rem;color:var(--muted);">
