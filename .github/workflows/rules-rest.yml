@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Publish rules to the Realtime Database and verify
+      - name: Publish rules and verify the live rules match the repo
         env:
           SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFARIAT_X }}
         run: |
@@ -66,52 +66,80 @@ jobs:
               log('token request failed', res.status, JSON.stringify(body).slice(0, 400));
               process.exit(1);
             }
-            log('token ok, granted scope:', body.scope);
+            log('token ok');
             return body.access_token;
           }
 
-          async function publish(tok) {
-            const res = await fetch(`${DB_URL}${RULES_PATH}?access_token=${encodeURIComponent(tok)}`, {
+          async function legacyPut(tok, param) {
+            const res = await fetch(`${DB_URL}${RULES_PATH}?${param}=${encodeURIComponent(tok)}`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
               body: repoRulesText,
             });
             const text = await res.text();
-            log('publish status:', res.status, text.slice(0, 800));
+            log(`PUT via ${param}:`, res.status, text.slice(0, 500));
             return res.ok;
           }
 
-          async function verify(tok) {
-            const res = await fetch(`${DB_URL}${RULES_PATH}?access_token=${encodeURIComponent(tok)}`);
-            const text = await res.text();
-            if (!res.ok) {
-              log('live rules read failed', res.status, text.slice(0, 800));
-              return false;
+          async function rulesApi(tok) {
+            const created = await fetch(`https://firebaserules.googleapis.com/v1/projects/${PROJECT}/rulesets`, {
+              method: 'POST',
+              headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ source: { files: [{ name: 'firebase-rules.json', content: repoRulesText }] } }),
+            });
+            const createdText = await created.text();
+            log('ruleset create:', created.status, createdText.slice(0, 500));
+            if (!created.ok) return false;
+            const rulesetName = JSON.parse(createdText).name;
+            const releaseName = `projects/${PROJECT}/releases/firebase-database.${DB_INSTANCE}`;
+            const updated = await fetch(`https://firebaserules.googleapis.com/v1/${releaseName}?updateMask=rulesetName`, {
+              method: 'PATCH',
+              headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ release: { name: releaseName, rulesetName } }),
+            });
+            const updatedText = await updated.text();
+            log('release update:', updated.status, updatedText.slice(0, 500));
+            return updated.ok;
+          }
+
+          async function liveRules(tok) {
+            for (const param of ['auth', 'access_token']) {
+              const res = await fetch(`${DB_URL}${RULES_PATH}?${param}=${encodeURIComponent(tok)}`);
+              const text = await res.text();
+              log(`live rules read via ${param}:`, res.status);
+              if (res.ok) {
+                try {
+                  return JSON.parse(text);
+                } catch {
+                  log('live rules are not JSON:', text.slice(0, 300));
+                  return null;
+                }
+              }
             }
-            let live = null;
-            try {
-              live = JSON.parse(text);
-            } catch {
-              log('live rules are not JSON:', text.slice(0, 400));
-              return false;
-            }
-            const same = JSON.stringify(live) === JSON.stringify(repoRules);
-            log('live rules match the repo file:', same ? 'YES' : 'NO');
-            if (!same) {
-              log('repo:', JSON.stringify(repoRules).slice(0, 400));
-              log('live:', JSON.stringify(live).slice(0, 400));
-            }
-            return same;
+            return null;
           }
 
           const tok = await token();
-          if (!(await publish(tok))) {
-            log('FAILED: the Realtime Database did not accept the rules file.');
-            log('If this is a permissions error, grant ' + creds.client_email + ' the role roles/firebasedatabase.admin on project ' + PROJECT + '.');
+          let published = await legacyPut(tok, 'auth');
+          if (!published) published = await legacyPut(tok, 'access_token');
+          if (!published) published = await rulesApi(tok);
+
+          if (!published) {
+            log('FAILED: the rules were not accepted by any publish endpoint.');
+            log('If this is a permissions error, grant ' + creds.client_email + ' the roles roles/firebasedatabase.admin and roles/firebaserules.admin on project ' + PROJECT + '.');
             process.exit(1);
           }
-          if (!(await verify(tok))) {
-            log('FAILED: the live rules do not match the repo file.');
+
+          const live = await liveRules(tok);
+          if (!live) {
+            log('FAILED: could not read the live rules back.');
+            process.exit(1);
+          }
+          const same = JSON.stringify(live) === JSON.stringify(repoRules);
+          log('live rules match the repo file:', same ? 'YES' : 'NO');
+          if (!same) {
+            log('repo:', JSON.stringify(repoRules).slice(0, 400));
+            log('live:', JSON.stringify(live).slice(0, 400));
             process.exit(1);
           }
           log('rules deployed and verified against the repo file');
