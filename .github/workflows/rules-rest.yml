@@ -120,6 +120,13 @@ jobs:
           }
 
           const tok = await token();
+          try {
+            const infoRes = await fetch('https://oauth2.googleapis.com/tokeninfo?access_token=' + encodeURIComponent(tok));
+            const info = await infoRes.json();
+            log('tokeninfo:', infoRes.status, 'scopes:', info.scopes || info.scope || '(none)', 'email:', info.email || '(none)');
+          } catch (e) {
+            log('tokeninfo failed:', String(e));
+          }
           let published = await legacyPut(tok, 'auth');
           if (!published) published = await legacyPut(tok, 'access_token');
           if (!published) published = await rulesApi(tok);
