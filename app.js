@@ -2204,6 +2204,39 @@ function removeProfilePhoto() {
   document.getElementById('edit-profile-avatar').style.backgroundImage = 'url("' + DEFAULT_AVATAR + '")';
 }
 
+// ========== حساب العميل على السيرفر (اسم + رقم + صورة) ==========
+// بيتبعت لـ Firebase تحت /customers و /customerPhotos، فالحساب بيفضل محفوظ على السيرفر
+// ويبان في المكتب. لو أي خطوة فشلت، التسجيل على الموقع بيكمل عادي من غير أي رسالة للمستخدم.
+function pushCustomerProfile(profile) {
+  try {
+    if (!firebaseReady || !db || !profile || !profile.phone) return;
+    const user = auth && auth.currentUser;
+    if (!user) return;
+    const phone = String(profile.phone).replace(/\D/g, '');
+    if (phone.length !== 11) return;
+    const now = Date.now();
+    const ref = db.ref('customers/' + phone);
+    ref.once('value').then((snap) => {
+      const prev = snap.val() || {};
+      return ref.set({
+        id: phone,
+        name: String(profile.name || prev.name || '').slice(0, 60),
+        phone: phone,
+        clientUid: user.uid,
+        createdAt: prev.createdAt || now,
+        updatedAt: now,
+        verified: prev.verified === true,
+        source: 'site'
+      }).then(() => {
+        if (!profile.photo) return null;
+        return db.ref('customerPhotos/' + phone).set({ data: profile.photo, updatedAt: now });
+      });
+    }).catch((err) => console.error('customer profile save error:', err));
+  } catch (err) {
+    console.error('customer profile save error:', err);
+  }
+}
+
 function saveProfile() {
   const name = document.getElementById('edit-profile-name').value.trim();
   const phone = normalizeEgPhone(document.getElementById('edit-profile-phone').value.trim());
@@ -2219,6 +2252,7 @@ function saveProfile() {
     showToast('⚠️ مقدرناش نحفظ الصورة، جرب صورة تانية');
     return;
   }
+  pushCustomerProfile({ name, phone, photo });
   loadProfile();
   closeEditProfileModal();
   showToast('✅ تم حفظ بياناتك، وهتتملى تلقائياً وقت الحجز');
