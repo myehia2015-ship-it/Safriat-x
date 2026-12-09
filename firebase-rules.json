@@ -42,6 +42,21 @@
         ".write": "auth != null && !data.exists()",
         ".validate": "newData.hasChildren(['name','phone','city','car'])"
       }
+    },
+    "customers": {
+      ".read": "auth != null && (root.child('roles').child(auth.uid).val() === 'admin' || root.child('roles').child(auth.uid).val() === 'staff')",
+      "$phone": {
+        ".read": "auth != null && (data.child('clientUid').val() === auth.uid || root.child('roles').child(auth.uid).val() === 'admin' || root.child('roles').child(auth.uid).val() === 'staff')",
+        ".write": "auth != null && (root.child('roles').child(auth.uid).val() === 'admin' || (!data.exists() && newData.child('clientUid').val() === auth.uid) || (data.exists() && data.child('clientUid').val() === auth.uid))",
+        ".validate": "newData.hasChildren(['id','name','phone','clientUid','createdAt']) && newData.child('phone').isString() && newData.child('phone').val().length === 11 && newData.child('id').val() === $phone && newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('clientUid').isString() && newData.child('createdAt').isNumber()"
+      }
+    },
+    "customerPhotos": {
+      ".read": "auth != null && (root.child('roles').child(auth.uid).val() === 'admin' || root.child('roles').child(auth.uid).val() === 'staff')",
+      "$phone": {
+        ".write": "auth != null && (root.child('roles').child(auth.uid).val() === 'admin' || root.child('customers').child($phone).child('clientUid').val() === auth.uid)",
+        ".validate": "newData.hasChildren(['data','updatedAt']) && newData.child('data').isString() && newData.child('data').val().length <= 400000 && newData.child('data').val().matches(/^data:image.(jpeg|png|webp);base64,/) && newData.child('updatedAt').isNumber()"
+      }
     }
   }
 }
