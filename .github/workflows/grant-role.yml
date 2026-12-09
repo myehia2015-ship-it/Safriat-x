@@ -1,0 +1,68 @@
+name: Grant office role (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      uid:
+        description: Firebase Auth UID
+        required: true
+      role:
+        description: admin or staff
+        required: true
+        default: staff
+
+jobs:
+  grant:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Write roles/<uid> on the Realtime Database
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFARIAT_X }}
+          UID: ${{ inputs.uid }}
+          ROLE: ${{ inputs.role }}
+        run: |
+          cat > grant.mjs <<'JS'
+          import crypto from 'node:crypto';
+
+          const creds = JSON.parse(process.env.SERVICE_ACCOUNT);
+          const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+          const now = Math.floor(Date.now() / 1000);
+          const header = b64({ alg: 'RS256', typ: 'JWT' });
+          const claim = b64({
+            iss: creds.client_email,
+            scope: 'https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email',
+            aud: 'https://oauth2.googleapis.com/token',
+            iat: now,
+            exp: now + 3600,
+          });
+          const signer = crypto.createSign('RSA-SHA256');
+          signer.update(header + '.' + claim);
+          const assertion = header + '.' + claim + '.' + signer.sign(creds.private_key, 'base64url');
+
+          const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),
+          });
+          const tokenBody = await tokenRes.json();
+          if (!tokenBody.access_token) {
+            console.log('token request failed', tokenRes.status, JSON.stringify(tokenBody).slice(0, 400));
+            process.exit(1);
+          }
+
+          const url = 'https://safariat-x-default-rtdb.firebaseio.com/roles/' + process.env.UID + '.json?access_token=' + tokenBody.access_token;
+          const res = await fetch(url, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(process.env.ROLE),
+          });
+          const text = await res.text();
+          console.log('PUT status', res.status, text.slice(0, 300));
+          if (!res.ok) process.exit(1);
+          console.log('role written');
+          JS
+          node grant.mjs
