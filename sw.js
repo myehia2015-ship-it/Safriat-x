@@ -4,7 +4,7 @@
 //   • أي طلب على Firebase أو على SDK بتاعه → الشبكة دايمًا، ومفيش تخزين لردوده هنا
 //   • لو المستخدم أوفلاين ومفيش نسخة متخزنة → صفحة عربية بسيطة
 // ⚠️ لازم ترفع CACHE_VERSION مع كل نشر، وإلا المستخدمين هيفضلوا على النسخة القديمة
-const CACHE_VERSION = 'sx-static-v5';
+const CACHE_VERSION = 'sx-static-v6';
 const CACHE_PREFIX = 'sx-static-';
 const OLD_CACHE_PREFIXES = ['safariat-x-']; // أسماء الكاش القديمة اللي تتمسح في activate
 
@@ -101,6 +101,21 @@ self.addEventListener('fetch', (event) => {
 
   // التنقل بين الصفحات: Cache First، ولو مفيش نسخة → صفحة "مفيش نت" بالعربي
   if (req.mode === 'navigate') {
+    // صفحة المكتب ثلاثي الأبعاد: شبكة الأول، ومنرجعش لـ index.html لو مفيش نت
+    if (url.pathname.indexOf('office.html') !== -1) {
+      event.respondWith(
+        fetch(req)
+          .then((res) => {
+            if (res && res.ok) {
+              const clone = res.clone();
+              caches.open(CACHE_VERSION).then((cache) => cache.put(req, clone)).catch(() => {});
+            }
+            return res;
+          })
+          .catch(() => caches.match(req).then((cached) => cached || offlineResponse()))
+      );
+      return;
+    }
     event.respondWith(
       caches.match(req)
         .then((cached) => cached || caches.match('./index.html'))
