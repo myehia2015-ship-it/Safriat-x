@@ -102,8 +102,8 @@ jobs:
           }
 
           async function liveRules(tok) {
-            for (const param of ['header', 'auth']) {
-              const url = param === 'header' ? `${DB_URL}${RULES_PATH}` : `${DB_URL}${RULES_PATH}?auth=${encodeURIComponent(tok)}`;
+            for (const param of ['header', 'access_token', 'auth']) {
+              const url = param === 'header' ? `${DB_URL}${RULES_PATH}` : `${DB_URL}${RULES_PATH}?${param}=${encodeURIComponent(tok)}`;
               const headers = param === 'header' ? { Authorization: 'Bearer ' + tok } : {};
               const res = await fetch(url, { headers });
               const text = await res.text();
