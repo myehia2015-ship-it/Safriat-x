@@ -20,10 +20,11 @@ NOT accessible via URL parameter (old ?admin=safariat2026 method was removed for
 Access is via a hidden gesture: tap the "سفريات اكس 🚗" topbar logo 5 times within 2 seconds
 Requires real Firebase Auth login (email/password) AND a matching admin role in /roles/{uid}
 Do NOT reintroduce URL-based admin access — it is insecure (leaks via browser history/referrers)
-WhatsApp Notifications
-New bookings trigger a fire-and-forget webhook call to a Pipedream endpoint
-Pipedream forwards the message to a WhatsApp group via Green API
-No secrets/API keys are stored in index.html — only the public Pipedream webhook URL is client-side
+Booking Notifications (Dec 2026)
+New bookings trigger a fire-and-forget webhook call to a Google Apps Script web app (BOOKING_NOTIFY_WEBHOOK in app.js)
+The Apps Script sends the alert to the owner's Telegram and keeps the bot token server-side; it also polls /bookings every minute as a backstop, so a booking still alerts if the browser call fails
+No secrets/API keys are stored in index.html or app.js — only the public Apps Script web app URL is client-side
+Pipedream is no longer used: its endpoint has been disabled since 4 Dec 2026
 - Booking errors (Dec 2026): the booking is only sent when Firebase is really initialized (firebaseReady + db + auth); any failure is caught and shows one Arabic message in the existing error modal ("الخدمة مش متاحة دلوقتي") plus an "احجز على واتساب" button that opens wa.me with the booking details prefilled (SUPPORT_WHATSAPP_NUMBER). The real error goes to console.error only, the form keeps its values, and the button re-enables for a retry — and no local booking record is kept on failure, so nothing shows up in رحلاتي that never reached the office
 Never hardcode Firebase Admin SDK keys or Green API tokens into index.html
 Driver Registration (Nov 2026)
