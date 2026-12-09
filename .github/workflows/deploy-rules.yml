@@ -5,7 +5,9 @@ on:
       - main
     paths:
       - firebase-rules.json
+      - firebase.json
       - .github/workflows/deploy-rules.yml
+  workflow_dispatch:
 jobs:
   rules:
     runs-on: ubuntu-latest
