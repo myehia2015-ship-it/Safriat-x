@@ -10,11 +10,7 @@
     },
     "bookings": {
       ".read": "auth != null && (root.child('roles').child(auth.uid).val() === 'admin' || root.child('roles').child(auth.uid).val() === 'staff')",
-      ".indexOn": [
-        "status",
-        "clientUid",
-        "tripDate"
-      ],
+      ".indexOn": ["status", "clientUid", "tripDate"],
       "$bookingId": {
         ".read": "auth != null && (data.child('clientUid').val() === auth.uid || root.child('roles').child(auth.uid).val() === 'admin')",
         ".write": "auth != null && ((!data.exists() && newData.child('clientUid').val() === auth.uid && newData.child('status').val() === 'جديد' && newData.child('id').isNumber() && newData.child('id').val() >= now - 604800000 && newData.child('id').val() <= now + 3600000 && newData.child('priceValue').isNumber() && newData.child('priceValue').val() >= 0 && newData.child('priceValue').val() <= 50000 && newData.hasChildren(['id','name','phone','from','to','car','price','priceValue','tripDate','tripTime','status','clientUid'])) || (data.exists() && root.child('roles').child(auth.uid).val() === 'admin'))",
