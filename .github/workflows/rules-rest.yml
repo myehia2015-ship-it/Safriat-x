@@ -109,7 +109,8 @@ jobs:
               source: { files: [{ name: 'firebase-rules.json', content: repoRulesText }] },
             });
             if (!created.ok) {
-              log('ruleset create failed', created.status, created.text.slice(0, 600));
+              log('ruleset create failed', created.status);
+              log('ruleset create body:', created.text);
               return { ok: false, status: created.status };
             }
             const rulesetName = created.json.name;
@@ -119,7 +120,8 @@ jobs:
               release: { name: releaseName, rulesetName },
             });
             if (!updated.ok) {
-              log('release update failed', updated.status, updated.text.slice(0, 600));
+              log('release update failed', updated.status);
+              log('release update body:', updated.text);
               return { ok: false, status: updated.status };
             }
             log('release updated:', releaseName);
