@@ -44,7 +44,7 @@
       "$phone": {
         ".read": "auth != null && (!data.exists() || data.child('clientUid').val() === auth.uid || root.child('roles').child(auth.uid).val() === 'admin' || root.child('roles').child(auth.uid).val() === 'staff')",
         ".write": "auth != null && (root.child('roles').child(auth.uid).val() === 'admin' || (!data.exists() && newData.child('clientUid').val() === auth.uid) || (data.exists() && data.child('clientUid').val() === auth.uid))",
-        ".validate": "newData.hasChildren(['id','name','phone','clientUid','createdAt']) && newData.child('phone').isString() && newData.child('phone').val().length === 11 && newData.child('id').val() === $phone && newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('clientUid').isString() && newData.child('createdAt').isNumber()"
+        ".validate": "newData.hasChildren(['id','name','phone','clientUid','createdAt']) && newData.child('phone').isString() && newData.child('phone').val().length === 11 && newData.child('id').val() === $phone && newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('clientUid').isString() && newData.child('createdAt').isNumber() && (root.child('roles').child(auth.uid).val() === 'admin' || (data.exists() && newData.child('verified').val() === data.child('verified').val()) || (!data.exists() && (newData.child('verified').val() === false || !newData.hasChild('verified'))))"
       }
     },
     "customerPhotos": {
