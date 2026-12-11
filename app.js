@@ -1720,7 +1720,7 @@ function submitBooking(name, phoneClean, pickupAddress, tripDate, tripTime) {
       document.getElementById('client-pickup-address').value = '';
       document.getElementById('success-msg').textContent =
         `هيتم التواصل معك على ${phoneClean} لتأكيد تفاصيل رحلتك. الدفع: ${booking.paymentMethod}.` +
-        (booking.paymentMethod === 'كاش' ? '' : ' ابعت صورة التحويل على واتساب 01098403012');
+        (booking.paymentMethod === 'كاش' ? '' : ' ابعت صورة التحويل على واتساب 01012486602');
       document.getElementById('booking-success-modal').classList.add('visible');
       // تنبيه واتساب للمالك عبر Pipedream - مش حرج لو فشل، الحجز نفسه اتحفظ بالفعل
       notifyNewBooking(booking);
@@ -2120,7 +2120,7 @@ function deleteDriver(id) {
 // ========== الملف الشخصي المحلي (اسم ورقم المستخدم، محفوظين على الجهاز) ==========
 const PROFILE_KEY = 'safariat_profile';
 // رقم واتساب الدعم الفني - غيّره لرقمك الحقيقي (بصيغة دولية بدون + أو أصفار، مثال: 201001234567)
-const SUPPORT_WHATSAPP_NUMBER = '201098403012';
+const SUPPORT_WHATSAPP_NUMBER = '201012486602';
 
 // صورة افتراضية (أيقونة شخص) - والعميل يقدر يبدلها بصورته، بتتحفظ على جهازه فقط
 const DEFAULT_AVATAR = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#cfd8e3"/><circle cx="32" cy="24" r="11" fill="#fff"/><path d="M10 64c0-14 10-23 22-23s22 9 22 23z" fill="#fff"/></svg>');
