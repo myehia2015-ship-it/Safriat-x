@@ -31,27 +31,16 @@
     animation: fadeOutSplash 0.5s ease 2.5s forwards;
   }
 
-  .splash-badge {
-    width: 34vw; max-width: 150px; aspect-ratio: 1; border-radius: 26%;
-    background: linear-gradient(180deg, #4fa0e4 0%, #2864bd 100%);
-    box-shadow: 0 14px 34px rgba(30,80,150,0.35);
-    display: flex; align-items: center; justify-content: center;
-    animation: logoPop 0.6s ease both;
+  .splash-brand {
+    /* ارتفاع البادج القديم + المسافة + سطر الاسم، عشان اللودر مايتحركش */
+    height: calc(min(34vw, 150px) + 1.4rem + min(10.5vw, 56px));
+    width: 100%; display: flex; align-items: center; justify-content: center;
   }
-  .splash-badge svg { width: 76%; height: 76%; }
-
-  .splash-logo {
-    font-size: min(10.5vw, 56px);
-    font-weight: 900;
-    color: #2462aa;
-    -webkit-text-fill-color: #2462aa;
-    background: none;
-    line-height: 1;
-    text-align: center;
-    width: 100%;
-    margin-top: 1.4rem;
-    letter-spacing: 0.04em;
-    direction: ltr;
+  .splash-lockup {
+    width: min(86vw, 360px); height: auto; display: block;
+    border-radius: 16px;
+    box-shadow: 0 14px 34px rgba(30,80,150,0.35);
+    animation: logoPop 0.6s ease both;
   }
 
   .splash-tagline {
@@ -83,7 +72,7 @@
   /* TOP BAR */
   .topbar {
     position: fixed; top: 0; left: 0; right: 0; z-index: 100;
-    padding: 1rem 1.2rem;
+    padding: 0.6875rem 1.2rem;
     background: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, transparent 100%);
     display: flex; align-items: center; justify-content: space-between;
   }
@@ -92,14 +81,10 @@
     display: flex; align-items: center; gap: 0.5rem; direction: ltr;
     margin-right: auto; margin-left: 0; cursor: pointer; user-select: none;
   }
-  .brand-badge {
-    width: 36px; height: 36px; border-radius: 26%; flex-shrink: 0;
-    background: linear-gradient(180deg, #4fa0e4 0%, #2864bd 100%);
-    box-shadow: 0 4px 10px rgba(30,80,150,0.3);
-    display: flex; align-items: center; justify-content: center;
+  .brand-lockup {
+    height: 48px; width: auto; display: block; flex-shrink: 0;
+    border-radius: 9px;
   }
-  .brand-badge svg { width: 76%; height: 76%; }
-  .brand-word { font-size: 1.15rem; font-weight: 900; color: #2462aa; line-height: 1; }
 
   .topbar-avatar {
     width: 38px; height: 38px; border-radius: 50%;
@@ -291,7 +276,8 @@
     box-shadow: var(--glow);
   }
 
-  .car-type-icon { font-size: 1.8rem; display: block; margin-bottom: 0.3rem; }
+  .car-type-photo { display: block; margin-bottom: 0.3rem; }
+  .car-type-photo img { display: block; width: 100%; height: 100%; object-fit: contain; }
   .car-type-name { font-size: 0.75rem; font-weight: 600; }
   .car-type-price { font-size: 0.7rem; color: var(--accent); }
 
@@ -567,10 +553,11 @@
     border: 1.5px solid transparent; border-radius: 16px; padding: 0.7rem 0.9rem; min-width: 0;
   }
   .car-type.selected { border-color: var(--accent); background: rgba(var(--accent-rgb),0.08); box-shadow: none; }
-  .car-type-icon { margin: 0; width: 46px; text-align: center; font-size: 1.7rem; }
+  .car-type-photo { margin: 0; width: 120px; height: 56px; flex: 0 0 auto; }
   .car-info { flex: 1; }
   .car-type-name { font-size: 0.95rem; font-weight: 700; }
   .car-sub { font-size: 0.72rem; color: var(--muted); }
+  .car-note { font-size: 0.66rem; color: var(--muted); opacity: 0.85; line-height: 1.25; }
   .car-radio { width: 20px; height: 20px; border-radius: 50%; border: 2px solid #b6c1d1; flex-shrink: 0; }
   .car-type.selected .car-radio { border: 6px solid var(--accent); }
   .book-btn { border-radius: 18px; padding: 1.05rem; font-weight: 900; font-size: 1.05rem; box-shadow: 0 8px 24px rgba(var(--accent-rgb),0.35); }
@@ -591,7 +578,13 @@
   .drawer-social { display:flex; justify-content:center; gap:1.6rem; margin-top:1.1rem; }
   .drawer-social a { color:var(--accent); display:flex; }
 
-  .car-type-icon { display: flex; align-items: center; justify-content: center; }
+  .car-type-photo { display: flex; align-items: center; justify-content: center; }
+  @media (min-width: 720px) { .car-type-photo { width: 156px; height: 72px; } }
+  @media (min-width: 720px) {
+    .topbar { padding: 0.5625rem 1.6rem; }
+    .brand-lockup { height: 52px; }
+    .splash-lockup { width: min(40vw, 380px); }
+  }
   .sum-label { display: inline-flex; align-items: center; gap: 0.35rem; }
 
 

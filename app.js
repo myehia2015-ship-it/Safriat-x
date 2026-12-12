@@ -861,7 +861,9 @@ function autoCalcPrice() {
     return;
   }
   // سعر الكيلو حسب نوع العربية والمسافة: السيدان فوق 300 كم بينزل لـ7 ج.م/كم على الرحلة كلها
-  const rate = km > LONG_TRIP_KM ? CAR_RATES[selectedCarType].long : CAR_RATES[selectedCarType].short;
+  // selectedRateKey: العيلة اللي بتحدد السعر (الـH1 مكتوب عليه 7 ركاب بس سعره زي الـ14 راكب)
+  const rateDef = CAR_RATES[selectedRateKey] || CAR_RATES[selectedCarType];
+  const rate = km > LONG_TRIP_KM ? rateDef.long : rateDef.short;
   let total = Math.round(km * rate);
   if (isAirportRoute(from, to)) {
     total = Math.max(total, AIRPORT_MIN_PRICE);
@@ -1354,11 +1356,14 @@ function applyPickedPlace(rawName, sub, lat, lng, props) {
 // ========== BOOKINGS (Firebase + localStorage fallback) ==========
 let bookings = JSON.parse(localStorage.getItem('safariat_bookings') || '[]');
 let selectedCarType = 'سيدان';
+// مفتاح السعر: بيحدد سعر الكيلو. الافتراضي نفس نوع العربية، والـH1 بياخد سعر الـ14 راكب
+let selectedRateKey = 'سيدان';
 
 function selectCar(el, type) {
   document.querySelectorAll('.car-type').forEach(c => c.classList.remove('selected'));
   el.classList.add('selected');
   selectedCarType = type;
+  selectedRateKey = el.dataset.rateKey || type;
   autoCalcPrice();
 }
 

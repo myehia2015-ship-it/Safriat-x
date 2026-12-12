@@ -32,8 +32,8 @@
 
 <!-- SPLASH -->
 <div id="splash">
-  <div class="splash-badge"><svg viewBox="0 0 100 100" aria-hidden="true"><line x1="27" y1="27" x2="73" y2="73" stroke="#fff" stroke-width="12" stroke-linecap="round"/><line x1="73" y1="27" x2="27" y2="73" stroke="#aad6ff" stroke-width="12" stroke-linecap="round"/></svg></div>
-  <div class="splash-logo">Safariat X</div>
+  <!-- نفس ارتفاع البادج + اللوجو القديم، عشان شريط التحميل يفضل في مكانه بالظبط -->
+  <div class="splash-brand"><img class="splash-lockup" src="brand-lockup.webp" alt="Safariat X" width="320" height="87" decoding="async"></div>
   <div class="splash-loader"><div class="splash-loader-bar"></div></div>
 </div>
 
@@ -46,7 +46,7 @@
       <div class="notif-btn" onclick="toggleMenu()" aria-label="القائمة الجانبية" role="button">☰</div>
       <div class="topbar-avatar" id="topbar-avatar-initial" onclick="showScreen('profile')" aria-label="الملف الشخصي" role="button"></div>
     </div>
-    <div class="topbar-brand" id="logo-tap-trigger" onclick="handleLogoTap()" aria-label="Safariat X"><span class="brand-badge"><svg viewBox="0 0 100 100" aria-hidden="true"><line x1="27" y1="27" x2="73" y2="73" stroke="#fff" stroke-width="12" stroke-linecap="round"/><line x1="73" y1="27" x2="27" y2="73" stroke="#aad6ff" stroke-width="12" stroke-linecap="round"/></svg></span><span class="brand-word">Safariat X</span></div>
+    <div class="topbar-brand" id="logo-tap-trigger" onclick="handleLogoTap()" aria-label="Safariat X"><img class="brand-lockup" src="brand-lockup.webp" alt="Safariat X" width="177" height="48" decoding="async"></div>
   </div>
 
   <!-- SIDE MENU -->
@@ -117,20 +117,26 @@
         <span onclick="cancelMapPick()" style="float:left;cursor:pointer;font-size:1.1rem;">✕</span>
       </div>
 
-      <div class="section-title">اختار نوع العربية</div>
+      <h1 class="section-title">اختار نوع العربية</h1>
       <div class="car-types">
         <div class="car-type selected" onclick="selectCar(this, 'سيدان')">
-          <span class="car-type-icon"><svg style="color:#2f78c4" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16v-3l1.700-4.300A2 2 0 0 1 7.600 7.500h8.800a2 2 0 0 1 1.900 1.200L20 13v3"/><path d="M3 13h18"/><path d="M4 16h16v2H4z"/><circle cx="7.500" cy="18" r="1.300"/><circle cx="16.500" cy="18" r="1.300"/></svg></span>
+          <span class="car-type-photo"><img src="car-sedan.webp" alt="سيدان" width="120" height="56" decoding="async"></span>
           <div class="car-info"><div class="car-type-name">سيدان</div>
           <div class="car-sub">حتى 4 ركاب</div></div><span class="car-radio"></span>
         </div>
         <div class="car-type" onclick="selectCar(this, '7 ركاب')">
-          <span class="car-type-icon"><svg style="color:#f08c00" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17V9a2 2 0 0 1 2-2h9l5 4.500V17"/><path d="M3 12h16"/><path d="M10 7v5"/><circle cx="7.500" cy="17.500" r="1.500"/><circle cx="16.500" cy="17.500" r="1.500"/></svg></span>
+          <span class="car-type-photo"><img src="car-mpv.webp" alt="7 ركاب" width="120" height="56" decoding="async"></span>
           <div class="car-info"><div class="car-type-name">7 ركاب</div>
           <div class="car-sub">مناسبة للعيلة</div></div><span class="car-radio"></span>
         </div>
+        <div class="car-type" data-rate-key="14 راكب" onclick="selectCar(this, '7 ركاب')">
+          <span class="car-type-photo"><img src="car-h1.webp" alt="7 ركاب" width="120" height="56" decoding="async"></span>
+          <div class="car-info"><div class="car-type-name">7 ركاب</div>
+          <div class="car-sub">مناسبة للعيلة</div>
+          <div class="car-note">سقف عالي</div></div><span class="car-radio"></span>
+        </div>
         <div class="car-type" onclick="selectCar(this, '14 راكب')">
-          <span class="car-type-icon"><svg style="color:#7c4dff" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.500" y="4.500" width="17" height="12" rx="2"/><path d="M3.500 11h17M9 4.500v6.500M15 4.500v6.500"/><circle cx="7.500" cy="18.500" r="1.300"/><circle cx="16.500" cy="18.500" r="1.300"/></svg></span>
+          <span class="car-type-photo"><img src="car-minibus.webp" alt="14 راكب" width="120" height="56" decoding="async"></span>
           <div class="car-info"><div class="car-type-name">14 راكب</div>
           <div class="car-sub">للمجموعات</div></div><span class="car-radio"></span>
         </div>
