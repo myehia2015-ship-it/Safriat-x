@@ -4,7 +4,7 @@
 //   • أي طلب على Firebase أو على SDK بتاعه → الشبكة دايمًا، ومفيش تخزين لردوده هنا
 //   • لو المستخدم أوفلاين ومفيش نسخة متخزنة → صفحة عربية بسيطة
 // ⚠️ لازم ترفع CACHE_VERSION مع كل نشر، وإلا المستخدمين هيفضلوا على النسخة القديمة
-const CACHE_VERSION = 'sx-static-v13';
+const CACHE_VERSION = 'sx-static-v14';
 const CACHE_PREFIX = 'sx-static-';
 const OLD_CACHE_PREFIXES = ['safariat-x-']; // أسماء الكاش القديمة اللي تتمسح في activate
 
@@ -21,7 +21,6 @@ const ASSETS = [
   './car-mpv.webp',
   './car-minibus.webp',
   './car-h1.webp',
-  './brand-lockup.webp'
 ];
 
 // صفحة "مفيش نت" — مكتوبة هنا عشان مفيش ملف إضافي في المشروع
