@@ -3,6 +3,50 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* ===== فريق المكتب: زر ولوحة الموظفين (T / V / U / C) ===== */
+#sx-team-fab {
+  position: fixed; left: 16px; bottom: 16px; z-index: 9997;
+  display: none; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 999px;
+  border: 1px solid #e2dbd4; background: #251f21; color: #fff;
+  font-family: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer;
+  box-shadow: 0 12px 26px -12px rgba(37,31,33,.6);
+}
+#sx-team-fab b { background: #73a89a; color: #10251f; border-radius: 999px; padding: 1px 7px; font-size: 11px; }
+
+#sx-team-sheet { position: fixed; inset: 0; z-index: 9999; display: none; background: rgba(37,31,33,.42); }
+#sx-team-sheet.is-on { display: block; }
+#sx-team-sheet .sx-team-card {
+  position: absolute; inset-inline: 0; bottom: 0; margin: 0 auto; width: min(560px, 100%);
+  max-height: 88vh; overflow-y: auto; background: #fff; color: #251f21;
+  border-radius: 20px 20px 0 0; padding: 16px 16px 24px;
+  box-shadow: 0 -18px 40px -20px rgba(37,31,33,.6);
+  font-family: system-ui, Segoe UI, Tahoma, 'Noto Naskh Arabic', Arial, sans-serif; font-size: 14px; line-height: 1.6;
+}
+@media (min-width: 720px) {
+  #sx-team-sheet .sx-team-card { bottom: auto; top: 50%; transform: translateY(-50%); border-radius: 20px; max-height: 84vh; }
+}
+#sx-team-sheet .sx-team-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+#sx-team-sheet h2 { margin: 0; font-size: 17px; font-weight: 700; }
+#sx-team-sheet .sx-team-x { border: none; background: #f4f0ec; color: #585254; width: 34px; height: 34px;
+  border-radius: 10px; font-size: 16px; cursor: pointer; font-family: inherit; }
+#sx-team-sheet .sx-team-row { display: flex; align-items: flex-start; gap: 10px; padding: 11px 10px;
+  border: 1px solid #eee9e5; border-radius: 14px; margin-bottom: 8px; }
+#sx-team-sheet .sx-team-badge { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 11px;
+  background: #eef4f2; color: #2f5f54; font-weight: 800; font-size: 15px;
+  display: flex; align-items: center; justify-content: center; }
+#sx-team-sheet .sx-team-main { flex: 1; min-width: 0; }
+#sx-team-sheet .sx-team-name { font-size: 13.5px; font-weight: 700; }
+#sx-team-sheet .sx-team-job { font-size: 11.5px; color: #585254; }
+#sx-team-sheet .sx-team-last { font-size: 11.5px; color: #3f7d6d; margin-top: 3px; word-break: break-word; }
+#sx-team-sheet .sx-team-btn { flex: 0 0 auto; align-self: center; min-height: 32px; padding: 5px 12px;
+  border-radius: 10px; border: 1px solid #d8d2cd; background: #faf7f5; color: #251f21;
+  font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+#sx-team-sheet .sx-team-note { font-size: 12px; color: #585254; background: #faf7f5; border: 1px dashed #e5ded8;
+  border-radius: 12px; padding: 12px; text-align: center; }
+#sx-team-sheet .sx-team-hint { font-size: 11px; color: #8b8582; margin: 6px 0 0; }
+</style>
+<script src="office-team.js" defer></script>
 <script>(function(){var h=location.hostname;if(h.indexOf('github.io')!==-1){var p=location.pathname;if(p.indexOf('/Safriat-x/')===0){p=p.slice(10);}else if(p==='/Safriat-x'){p='/';}location.replace('https://safariat-x.web.app'+p+location.search+location.hash);}})();</script>
 <title>سفريات اكس - المقر</title>
 <meta name="robots" content="noindex">
