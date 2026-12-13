@@ -57,6 +57,17 @@ Caching (Dec 2026)
 - sw.js: Cache First for the app shell, Firebase requests always go to the network and are never cached, offline Arabic fallback page, old caches deleted in activate
 - Manual clear: sxCacheClear() and sxCacheInfo() in the console; for the SW cache: caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k))))
 
+Driver Dispatch (Dec 2026) — التوزيع بالسواقين
+- Register lives in `/drivers/{id}`: name, phone, gov (محافظة القاعدة), officeName/officePhone (لو الرقم لمكتب بيوفر عربيات), active, tripsDone, availToken
+- Availability for the day: `/avail/{availToken}/date = YYYY-MM-DD` (Cairo). السواق بيعلم نفسه متاح من لينك شخصي `/?driver=<id>&t=<token>`؛ المكتب يقدر يعلّمها كمان من زر «متاح»
+- A booking that lands in the office is offered from the office panel (`office.html`, زر «التوزيع والسواقين»): the system picks up to 3 drivers whose base governorate matches the booking's **departure** governorate (`fromGov`, written by the site at booking time), available first, then fewest offers that day
+- `/dispatch/{bookingId}` = one wave: {createdAt, expiresAt (+10 min), state, offers:{driverId:{key,name,phone}}, acceptedBy}
+- `/offers/{key}` = one driver's offer (the key is the secret in his WhatsApp link `/?offer=<key>`): booking snapshot + expiresAt + `response: accepted|rejected`
+- First accept wins: the driver page writes `offers/{key}/response` then a transaction on `dispatch/{bookingId}/acceptedBy`; the rules refuse a second writer and any write after expiresAt
+- Nobody answers in 10 minutes → `dispatch.state = returned` and the booking is back in the office panel; the panel also writes driverName/driverPhone/status='قيد التنفيذ' on the booking when a driver accepts
+- WhatsApp: the panel opens a wa.me link per driver with the trip + his offer link (no Cloud API template yet, so the office taps send). Old route-based suggestion block in office.html is superseded by the panel
+- office.html now ends with an additive `<style>`+`<script>` block (لوحة التوزيع والسواقين). It is injected by a build step: edit the block in place, keep it additive, and never touch the bundle above it
+
 Security Notes
 Never expose Firebase Admin SDK service account keys anywhere in chat, code, or client-side files
 Anonymous Firebase Auth is used for all first-time visitors (auto sign-in)

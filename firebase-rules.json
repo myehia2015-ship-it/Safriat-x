@@ -26,7 +26,7 @@
       }
     },
     "drivers": {
-      ".read": "auth != null && root.child('roles').child(auth.uid).val() === 'admin'",
+      ".read": "auth != null && (root.child('roles').child(auth.uid).val() === 'admin' || root.child('roles').child(auth.uid).val() === 'staff')",
       "$driverId": {
         ".read": "auth != null && (auth.uid === $driverId || root.child('roles').child(auth.uid).val() === 'admin')",
         ".write": "auth != null && root.child('roles').child(auth.uid).val() === 'admin'"
@@ -52,6 +52,61 @@
       "$phone": {
         ".write": "auth != null && (root.child('roles').child(auth.uid).val() === 'admin' || root.child('customers').child($phone).child('clientUid').val() === auth.uid)",
         ".validate": "newData.hasChildren(['data','updatedAt']) && newData.child('data').isString() && newData.child('data').val().length <= 400000 && newData.child('data').val().matches(/^data:image.(jpeg|png|webp);base64,/) && newData.child('updatedAt').isNumber()"
+      }
+    },
+    "dispatch": {
+      ".read": "auth != null && (root.child('roles').child(auth.uid).val() === 'admin' || root.child('roles').child(auth.uid).val() === 'staff')",
+      "$bookingId": {
+        ".read": "auth != null && (root.child('roles').child(auth.uid).val() === 'admin' || root.child('roles').child(auth.uid).val() === 'staff')",
+        ".write": "auth != null && (root.child('roles').child(auth.uid).val() === 'admin' || root.child('roles').child(auth.uid).val() === 'staff')",
+        "acceptedBy": {
+          ".read": "auth != null",
+          ".write": "auth != null && !data.exists() && now <= root.child('dispatch').child($bookingId).child('expiresAt').val() && (root.child('dispatch').child($bookingId).child('offers').child(newData.val()).exists() || (root.child('drivers').child(newData.val()).exists() && root.child('drivers').child(newData.val()).child('active').val() !== false && root.child('dispatch').child($bookingId).child('bookingGov').exists() && root.child('drivers').child(newData.val()).child('gov').val() === root.child('dispatch').child($bookingId).child('bookingGov').val()))",
+          ".validate": "newData.isString() && newData.val().length <= 120"
+        }
+      }
+    },
+    "offers": {
+      ".read": "auth != null && (root.child('roles').child(auth.uid).val() === 'admin' || root.child('roles').child(auth.uid).val() === 'staff')",
+      ".indexOn": ["createdAt", "bookingId", "driverId"],
+      "$key": {
+        ".read": "auth != null",
+        ".write": "auth != null && (root.child('roles').child(auth.uid).val() === 'admin' || root.child('roles').child(auth.uid).val() === 'staff') && !data.exists()",
+        ".validate": "newData.hasChildren(['bookingId','driverId','expiresAt','booking'])",
+        "response": {
+          ".write": "auth != null && !data.exists() && now <= root.child('offers').child($key).child('expiresAt').val()",
+          ".validate": "newData.isString() && (newData.val() === 'accepted' || newData.val() === 'rejected')"
+        }
+      }
+    },
+    "avail": {
+      ".read": "auth != null && (root.child('roles').child(auth.uid).val() === 'admin' || root.child('roles').child(auth.uid).val() === 'staff')",
+      "$token": {
+        ".read": "auth != null",
+        ".write": "auth != null && (root.child('roles').child(auth.uid).val() === 'admin' || root.child('roles').child(auth.uid).val() === 'staff')",
+        ".validate": "newData.hasChildren(['driverId','name'])",
+        "date": {
+          ".write": "auth != null",
+          ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)"
+        }
+      }
+    },
+    "openTrips": {
+      ".read": "auth != null",
+      "$bookingId": {
+        ".write": "auth != null && (root.child('roles').child(auth.uid).val() === 'admin' || root.child('roles').child(auth.uid).val() === 'staff')",
+        ".validate": "newData.hasChildren(['from','to','fromGov','expiresAt'])",
+        "claimedBy": {
+          ".write": "auth != null && !data.exists() && now <= root.child('openTrips').child($bookingId).child('expiresAt').val() && root.child('drivers').child(newData.val()).exists() && root.child('drivers').child(newData.val()).child('active').val() !== false && root.child('openTrips').child($bookingId).child('fromGov').exists() && root.child('drivers').child(newData.val()).child('gov').val() === root.child('openTrips').child($bookingId).child('fromGov').val()",
+          ".validate": "newData.isString() && newData.val().length <= 120"
+        }
+      }
+    },
+    "driverIndex": {
+      ".read": "auth != null",
+      "$phone": {
+        ".write": "auth != null && (root.child('roles').child(auth.uid).val() === 'admin' || root.child('roles').child(auth.uid).val() === 'staff')",
+        ".validate": "newData.hasChildren(['driverId','name'])"
       }
     }
   }

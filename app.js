@@ -1690,6 +1690,9 @@ function submitBooking(name, phoneClean, pickupAddress, tripDate, tripTime) {
     phone: phoneClean,
     pickupAddress,
     from: document.getElementById('from-text').textContent,
+    // محافظة الانطلاق: بتتحدد وقت اختيار المكان (دبوس/بحث) أو من جدول المدن.
+    // التوزيع بيستخدمها عشان يبعت المشوار لسواقين نفس المحافظة.
+    fromGov: (typeof fromGovHint !== 'undefined' && fromGovHint) ? fromGovHint : priceKey(document.getElementById('from-text').textContent),
     to: document.getElementById('to-text').textContent,
     car: selectedCarType,
     price: document.getElementById('price-est').textContent,
@@ -2405,4 +2408,381 @@ if (window.ResizeObserver) {
   const _c = () => document.querySelector('#screen-home .booking-card');
   const _start = () => { const c = _c(); if (c) new ResizeObserver(scheduleFitHome).observe(c); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _start); else _start();
+}
+
+const SX_DQS = new URLSearchParams(location.search);
+const SX_OFFER_KEY = (SX_DQS.get('offer') || '').trim();
+const SX_AVAIL_ID = (SX_DQS.get('driver') || '').trim();
+const SX_AVAIL_TOKEN = (SX_DQS.get('t') || '').trim();
+const SX_TRIPS_MODE = SX_DQS.has('trips');
+const SX_DRIVER_MODE = !!(SX_OFFER_KEY || (SX_AVAIL_ID && SX_AVAIL_TOKEN) || SX_TRIPS_MODE);
+
+function sxTodayCairo() {
+  try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }); }
+  catch (e) {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+}
+
+function sxEsc(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function sxRemainText(ms) {
+  if (ms <= 0) return 'خلص الوقت';
+  const s = Math.floor(ms / 1000);
+  return 'باقي ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+
+function sxWhenAuth(cb, tries) {
+  const n = tries || 0;
+  if (firebaseReady && auth && auth.currentUser) return cb(auth.currentUser);
+  if (n > 120) return cb(null);
+  setTimeout(() => sxWhenAuth(cb, n + 1), 150);
+}
+
+function sxDriverBoot() {
+  if (!SX_DRIVER_MODE) return;
+  document.documentElement.setAttribute('dir', 'rtl');
+  const appEl = document.getElementById('app');
+  const splashEl = document.getElementById('splash');
+  if (appEl) appEl.style.display = 'none';
+  if (splashEl) splashEl.style.display = 'none';
+  const host = document.getElementById('sx-driver');
+  if (!host) return;
+  host.style.display = 'block';
+  if (SX_OFFER_KEY) sxRenderOffer(host, SX_OFFER_KEY);
+  else if (SX_TRIPS_MODE) sxRenderTrips(host);
+  else sxRenderAvail(host, SX_AVAIL_ID, SX_AVAIL_TOKEN);
+}
+
+function sxPanel(host, inner) {
+  host.innerHTML = '<div class="sx-drv-card">' + inner + '</div>';
+}
+
+function sxMsg(host, title, sub) {
+  sxPanel(host,
+    '<div class="sx-drv-brand">سفريات اكس</div>' +
+    '<h1 class="sx-drv-title">' + sxEsc(title) + '</h1>' +
+    (sub ? '<p class="sx-drv-sub">' + sxEsc(sub) + '</p>' : ''));
+}
+
+function sxRenderOffer(host, key) {
+  sxWhenAuth((user) => {
+    if (!user) return sxMsg(host, 'مش عارفين نوصلك للسيرفر', 'اتأكد من النت وجرّب تفتح اللينك تاني.');
+    let offer = null;
+    let tick = null;
+
+    const draw = () => {
+      if (!offer) return;
+      const b = offer.booking || {};
+      const remain = (offer.expiresAt || 0) - Date.now();
+      const responded = offer.response || '';
+      const takenByOther = !!offer.takenByOther;
+      let actions = '';
+      let note = '';
+
+      if (responded === 'accepted') {
+        actions = '<div class="sx-drv-state is-ok">✅ انت واخد المشوار ده</div>';
+        note = 'المكتب شايف إنك قبلت. بيانات العميل تحت.';
+      } else if (responded === 'rejected') {
+        actions = '<div class="sx-drv-state">انت رفضت المشوار ده</div>';
+        note = 'تمام، المكتب عرف.';
+      } else if (remain <= 0) {
+        actions = '<div class="sx-drv-state">خلص الوقت — المشوار رجع للمكتب</div>';
+        note = 'لو لسه فاضي، اتصل بالمكتب.';
+      } else if (takenByOther) {
+        actions = '<div class="sx-drv-state">سبقك سواق تاني</div>';
+        note = 'المشوار اتاخد.';
+      } else {
+        actions = '<div class="sx-drv-actions">' +
+          '<button class="sx-drv-btn is-yes" id="sx-accept">أيوه، أنا فاضي</button>' +
+          '<button class="sx-drv-btn is-no" id="sx-reject">مش هقدر</button>' +
+          '</div>';
+        note = 'أول سواق يوافق بياخد المشوار.';
+      }
+
+      const showContact = responded === 'accepted';
+      sxPanel(host,
+        '<div class="sx-drv-brand">سفريات اكس</div>' +
+        '<h1 class="sx-drv-title">مشوار متاح ليك</h1>' +
+        '<div class="sx-drv-time" id="sx-drv-time">' + sxEsc(sxRemainText(remain)) + '</div>' +
+        '<div class="sx-drv-rows">' +
+          '<div class="sx-drv-row"><span>من</span><b>' + sxEsc(b.from || '—') + '</b></div>' +
+          '<div class="sx-drv-row"><span>إلى</span><b>' + sxEsc(b.to || '—') + '</b></div>' +
+          ((b.tripDate || b.tripTime) ? '<div class="sx-drv-row"><span>الموعد</span><b>' + sxEsc((b.tripDate || '') + ' ' + (b.tripTime || '')) + '</b></div>' : '') +
+          '<div class="sx-drv-row"><span>العربية</span><b>' + sxEsc(b.car || '—') + '</b></div>' +
+          (b.km ? '<div class="sx-drv-row"><span>المسافة</span><b>' + sxEsc(b.km) + '</b></div>' : '') +
+          '<div class="sx-drv-row"><span>السعر</span><b class="sx-drv-price">' + sxEsc(b.price || '—') + '</b></div>' +
+          (b.pickupAddress ? '<div class="sx-drv-row"><span>عنوان الاستلام</span><b>' + sxEsc(b.pickupAddress) + '</b></div>' : '') +
+        '</div>' +
+        (showContact
+          ? '<div class="sx-drv-contact">' +
+              '<div class="sx-drv-row"><span>العميل</span><b>' + sxEsc(b.name || '—') + '</b></div>' +
+              '<a class="sx-drv-btn is-yes" href="tel:' + sxEsc(b.phone || '') + '">اتصل بالعميل ' + sxEsc(b.phone || '') + '</a>' +
+              (b.locationLink ? '<a class="sx-drv-btn is-ghost" href="' + sxEsc(b.locationLink) + '" target="_blank" rel="noopener">افتح لوكيشن الانطلاق</a>' : '') +
+            '</div>'
+          : '') +
+        actions +
+        (note ? '<p class="sx-drv-note">' + sxEsc(note) + '</p>' : ''));
+
+      const acc = document.getElementById('sx-accept');
+      const rej = document.getElementById('sx-reject');
+      if (acc) acc.onclick = () => sxAcceptOffer(host, key, offer);
+      if (rej) rej.onclick = () => sxRejectOffer(host, key, offer);
+    };
+
+    const ref = db.ref('offers/' + key);
+    ref.on('value', (snap) => {
+      const v = snap.val();
+      if (!v) {
+        if (tick) clearInterval(tick);
+        ref.off();
+        return sxMsg(host, 'العرض مش موجود', 'اللينك ممكن يكون قديم أو اتشال. اتصل بالمكتب.');
+      }
+      offer = v;
+      if (v.bookingId && !v.takenByOther) {
+        db.ref('dispatch/' + v.bookingId + '/acceptedBy').once('value').then((s) => {
+          const who = s.val();
+          if (who && who !== v.driverId) { offer.takenByOther = true; draw(); }
+        }).catch(() => {});
+      }
+      draw();
+    }, (err) => {
+      console.error('offer read error:', err);
+      sxMsg(host, 'مش عارفين نحمّل العرض', 'اتأكد من النت وجرّب تاني.');
+    });
+
+    tick = setInterval(() => {
+      const el = document.getElementById('sx-drv-time');
+      if (el && offer) el.textContent = sxRemainText((offer.expiresAt || 0) - Date.now());
+    }, 1000);
+  });
+}
+
+function sxAcceptOffer(host, key, offer) {
+  const acc = document.getElementById('sx-accept');
+  const rej = document.getElementById('sx-reject');
+  if (acc) { acc.disabled = true; acc.textContent = '⏳ بنأكد...'; }
+  if (rej) rej.disabled = true;
+
+  const fail = (msg) => {
+    if (acc) { acc.disabled = false; acc.textContent = 'أيوه، أنا فاضي'; }
+    if (rej) rej.disabled = false;
+    const note = host.querySelector('.sx-drv-note');
+    if (note) note.textContent = msg;
+    else sxMsg(host, 'مش عارفين نأكد', msg);
+  };
+
+  db.ref('dispatch/' + offer.bookingId + '/acceptedBy').set(offer.driverId)
+    .then(() => db.ref('offers/' + key + '/response').set('accepted').catch(() => {}))
+    .then(() => { /* العرض هيتحدث لوحده */ })
+    .catch((err) => {
+      console.error('accept failed:', err);
+      const msg = String((err && (err.code || err.message)) || '');
+      if (/permission_denied|PERMISSION_DENIED/.test(msg)) {
+        if (Date.now() > (offer.expiresAt || 0)) {
+          return fail('خلص الوقت — المشوار رجع للمكتب.');
+        }
+        return sxMsg(host, 'سبقك سواق تاني', 'المشوار ده اتاخد. المكتب بيبعت مشاوير تانية.');
+      }
+      fail('مش عارفين نسجل موافقتك دلوقتي. جرّب تاني أو اتصل بالمكتب.');
+    });
+}
+
+function sxRejectOffer(host, key, offer) {
+  const acc = document.getElementById('sx-accept');
+  const rej = document.getElementById('sx-reject');
+  if (acc) acc.disabled = true;
+  if (rej) { rej.disabled = true; rej.textContent = '⏳'; }
+  db.ref('offers/' + key + '/response').set('rejected')
+    .then(() => sxMsg(host, 'تمام، بلغنا المكتب', 'لو عايز تشتغل، خليك متاح النهاردة والمكتب هيبعتلك تاني.'))
+    .catch((err) => {
+      console.error('reject failed:', err);
+      if (acc) acc.disabled = false;
+      if (rej) { rej.disabled = false; rej.textContent = 'مش هقدر'; }
+      const note = host.querySelector('.sx-drv-note');
+      if (note) note.textContent = 'مش عارفين نسجل الرفض دلوقتي. جرّب تاني.';
+    });
+}
+
+function sxRenderAvail(host, driverId, token) {
+  sxWhenAuth((user) => {
+    if (!user) return sxMsg(host, 'مش عارفين نوصلك للسيرفر', 'اتأكد من النت وجرّب تفتح اللينك تاني.');
+    const ref = db.ref('avail/' + token);
+    ref.on('value', (snap) => {
+      const v = snap.val();
+      if (!v) {
+        ref.off();
+        return sxMsg(host, 'اللينك مش معروف', 'اطلب من المكتب لينك جديد.');
+      }
+      const today = sxTodayCairo();
+      const isOn = String(v.date || '') === today;
+      sxPanel(host,
+        '<div class="sx-drv-brand">سفريات اكس</div>' +
+        '<h1 class="sx-drv-title">' + sxEsc(v.name || 'سواق') + '</h1>' +
+        '<p class="sx-drv-sub">النهاردة ' + sxEsc(today) + '</p>' +
+        '<div class="sx-drv-state' + (isOn ? ' is-ok' : '') + '">' + (isOn ? '✅ انت متاح النهاردة' : 'مش متاح النهاردة') + '</div>' +
+        (isOn
+          ? '<button class="sx-drv-btn is-no" id="sx-avail-off">شيل الإتاحة</button>'
+          : '<button class="sx-drv-btn is-yes" id="sx-avail-on">أيوه، متاح النهاردة</button>') +
+        '<p class="sx-drv-note">المكتب بيبعت المشاوير للسواقين المتاحين الأول.</p>');
+
+      const on = document.getElementById('sx-avail-on');
+      const off = document.getElementById('sx-avail-off');
+      if (on) on.onclick = () => {
+        on.disabled = true; on.textContent = '⏳';
+        db.ref('avail/' + token + '/date').set(today).catch((err) => {
+          console.error('avail write failed:', err);
+          on.disabled = false; on.textContent = 'أيوه، متاح النهاردة';
+        });
+      };
+      if (off) off.onclick = () => {
+        off.disabled = true; off.textContent = '⏳';
+        db.ref('avail/' + token + '/date').remove().catch((err) => {
+          console.error('avail remove failed:', err);
+          off.disabled = false; off.textContent = 'شيل الإتاحة';
+        });
+      };
+    }, (err) => {
+      console.error('avail read error:', err);
+      sxMsg(host, 'مش عارفين نحمّل اللينك', 'اتأكد من النت وجرّب تاني.');
+    });
+  });
+}
+
+if (SX_DRIVER_MODE) {
+  const __sxOrigOnload = window.onload;
+  window.onload = function (ev) {
+    if (SX_DRIVER_MODE) return;
+    if (typeof __sxOrigOnload === 'function') return __sxOrigOnload(ev);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sxDriverBoot);
+  else sxDriverBoot();
+}
+
+function sxNormPhone(raw) {
+  var s = String(raw || '').replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+    .replace(/[^\d+]/g, '');
+  s = s.replace(/^\+?0*20(?=1)/, '0');
+  if (/^1[0125]\d{8}$/.test(s)) s = '0' + s;
+  return s;
+}
+
+function sxRenderTrips(host) {
+  sxWhenAuth(function (user) {
+    if (!user) return sxMsg(host, 'مش عارفين نوصلك للسيرفر', 'اتأكد من النت وجرّب تفتح اللينك تاني.');
+    var me = null;
+    try { me = JSON.parse(localStorage.getItem('sx_driver_me') || 'null'); } catch (e) { me = null; }
+
+    var askPhone = function (errText) {
+      sxPanel(host,
+        '<div class="sx-drv-brand">سفريات اكس</div>' +
+        '<h1 class="sx-drv-title">المشاوير المفتوحة</h1>' +
+        '<p class="sx-drv-sub">اكتب رقمك عشان نعرف محافظتك ونوريك المشاوير.</p>' +
+        '<input class="sx-drv-in" id="sx-trips-phone" type="tel" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="tel">' +
+        (errText ? '<p class="sx-drv-note is-bad">' + sxEsc(errText) + '</p>' : '') +
+        '<button class="sx-drv-btn is-yes" id="sx-trips-go">اعرض المشاوير</button>');
+      var go = document.getElementById('sx-trips-go');
+      var inp = document.getElementById('sx-trips-phone');
+      if (me && inp && me.phone) inp.value = me.phone;
+      var submit = function () {
+        var phone = sxNormPhone(inp && inp.value);
+        if (phone.length !== 11) return askPhone('الرقم لازم يكون 11 رقم.');
+        go.disabled = true; go.textContent = '⏳';
+        db.ref('driverIndex/' + phone).once('value').then(function (snap) {
+          var v = snap.val();
+          if (!v || !v.driverId) return askPhone('الرقم ده مش مسجل عندنا. كلم المكتب.');
+          me = { driverId: v.driverId, name: v.name || '', gov: v.gov || '', phone: phone };
+          try { localStorage.setItem('sx_driver_me', JSON.stringify(me)); } catch (e) {}
+          draw();
+        }).catch(function () { askPhone('مش عارفين نتحقق من الرقم دلوقتي. جرّب تاني.'); });
+      };
+      if (go) go.onclick = submit;
+      if (inp) inp.onkeydown = function (ev) { if (ev.key === 'Enter') submit(); };
+    };
+
+    var draw = function () {
+      db.ref('openTrips').on('value', function (snap) {
+        var all = snap.val() || {};
+        var now = Date.now();
+        var rows = Object.keys(all).map(function (k) { return all[k]; })
+          .filter(function (t) { return t && !t.claimedBy && Number(t.expiresAt || 0) > now; })
+          .sort(function (a, b) { return Number(b.createdAt || 0) - Number(a.createdAt || 0); });
+        var mine = rows.filter(function (t) { return String(t.fromGov || '') === String(me.gov || ''); });
+        var cairo = rows.filter(function (t) { return String(t.fromGov || '') === 'القاهرة' && String(me.gov || '') !== 'القاهرة'; });
+        var other = rows.filter(function (t) { return String(t.fromGov || '') !== 'القاهرة' && String(t.fromGov || '') !== String(me.gov || ''); });
+
+        var card = function (t) {
+          var okGov = String(t.fromGov || '') === String(me.gov || '');
+          var remain = Math.max(0, Number(t.expiresAt || 0) - Date.now());
+          return '<div class="sx-drv-trip">' +
+            '<div class="sx-drv-row"><span>من</span><b>' + sxEsc(t.from || '—') + '</b></div>' +
+            '<div class="sx-drv-row"><span>إلى</span><b>' + sxEsc(t.to || '—') + '</b></div>' +
+            ((t.tripDate || t.tripTime) ? '<div class="sx-drv-row"><span>الموعد</span><b>' + sxEsc([t.tripDate, t.tripTime].filter(Boolean).join(' ')) + '</b></div>' : '') +
+            (t.car ? '<div class="sx-drv-row"><span>العربية</span><b>' + sxEsc(t.car) + '</b></div>' : '') +
+            (t.pickupAddress ? '<div class="sx-drv-row"><span>الاستلام</span><b>' + sxEsc(t.pickupAddress) + '</b></div>' : '') +
+            '<div class="sx-drv-row"><span>السعر</span><b class="sx-drv-price">' + sxEsc(t.price || '—') + '</b></div>' +
+            '<div class="sx-drv-row"><span>باقي</span><b>' + sxEsc(sxRemainText(remain)) + '</b></div>' +
+            (okGov
+              ? '<button class="sx-drv-btn is-yes" data-claim="' + sxEsc(t.bookingId) + '">خده</button>'
+              : '<div class="sx-drv-state">مش من محافظتك (' + sxEsc(t.fromGov || '—') + ')</div>') +
+          '</div>';
+        };
+        var section = function (title, list) {
+          if (!list.length) return '';
+          return '<h2 class="sx-drv-sec">' + sxEsc(title) + ' <span>' + list.length + '</span></h2>' + list.map(card).join('');
+        };
+
+        sxPanel(host,
+          '<div class="sx-drv-brand">سفريات اكس</div>' +
+          '<h1 class="sx-drv-title">المشاوير المفتوحة</h1>' +
+          '<p class="sx-drv-sub">' + sxEsc(me.name || '') + ' — محافظتك: ' + sxEsc(me.gov || 'مش محددة') + '</p>' +
+          (rows.length
+            ? (section('مشاوير من محافظتك', mine) + section('مشاوير من القاهرة', cairo) + section('مشاوير من محافظات تانية', other) ||
+               '<div class="sx-drv-state">مفيش مشاوير متاحة لمحافظتك دلوقتي</div>')
+            : '<div class="sx-drv-state">مفيش مشاوير مفتوحة دلوقتي.</div>') +
+          '<p class="sx-drv-note">أول واحد يضغط «خده» بياخد المشوار. المكتب هيبعتلك بيانات العميل.</p>' +
+          '<button class="sx-drv-btn is-ghost" id="sx-trips-switch">مش رقمي؟ غيّر الرقم</button>');
+
+        var sw = document.getElementById('sx-trips-switch');
+        if (sw) sw.onclick = function () { try { localStorage.removeItem('sx_driver_me'); } catch (e) {} me = null; askPhone(''); };
+        Array.prototype.forEach.call(host.querySelectorAll('[data-claim]'), function (btn) {
+          btn.onclick = function () { sxClaimTrip(host, btn.getAttribute('data-claim'), btn); };
+        });
+      }, function () { sxMsg(host, 'مش عارفين نحمّل المشاوير', 'اتأكد من النت وجرّب تاني.'); });
+    };
+
+    if (!me || !me.driverId) askPhone('');
+    else draw();
+  });
+}
+
+function sxClaimTrip(host, bookingId, btn) {
+  var me = null;
+  try { me = JSON.parse(localStorage.getItem('sx_driver_me') || 'null'); } catch (e) {}
+  if (!me || !me.driverId) return;
+  btn.disabled = true; btn.textContent = '⏳ بنأكد...';
+  db.ref('dispatch/' + bookingId + '/acceptedBy').set(me.driverId)
+    .then(function () { return db.ref('openTrips/' + bookingId + '/claimedBy').set(me.driverId).catch(function () {}); })
+    .then(function () {
+      sxPanel(host,
+        '<div class="sx-drv-brand">سفريات اكس</div>' +
+        '<h1 class="sx-drv-title">المشوار ليك ✅</h1>' +
+        '<p class="sx-drv-sub">اتسجل باسمك عند المكتب. هما هيبعتولك بيانات العميل على واتساب.</p>' +
+        '<a class="sx-drv-btn is-ghost" href="?trips">رجوع للمشاوير</a>');
+    })
+    .catch(function (err) {
+      console.error('claim failed:', err);
+      var msg = String((err && (err.code || err.message)) || '');
+      if (/permission_denied|PERMISSION_DENIED/.test(msg)) {
+        sxMsg(host, 'سبقك سواق تاني', 'المشوار ده اتاخد. افتح الصفحة تاني تشوف المشاوير المتاحة.');
+      } else {
+        btn.disabled = false; btn.textContent = 'خده';
+        sxMsg(host, 'مش عارفين نسجل', 'جرّب تاني أو اتصل بالمكتب.');
+      }
+    });
 }
