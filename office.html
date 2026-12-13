@@ -34,5 +34,89 @@ try {
   fallback('المكتب محتاج تحميل جزء إضافي من الشبكة ومعرفش يوصّله.');
 }
 </script>
+
+<!-- ===== لوحة التوزيع والسواقين (إضافة جديدة، مفيش كود قديم اتغير) ===== -->
+<style>
+/* ===== لوحة التوزيع والسواقين (مضافة على المقر: مفيش أي حاجة قديمة اتلمست) ===== */
+#sx-disp-fab {
+  position: fixed; inset-inline-start: 16px; bottom: 16px; z-index: 9998;
+  display: none; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 999px;
+  border: 1px solid #e2dbd4; background: #fff; color: #251f21;
+  font-family: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer;
+  box-shadow: 0 12px 26px -12px rgba(37,31,33,.55);
+}
+#sx-disp-fab.is-on { display: inline-flex; }
+#sx-disp-fab b { background: #c22a34; color: #fff; border-radius: 999px; padding: 1px 7px; font-size: 11px; }
+#sx-disp-fab b.is-zero { background: #e9f2ef; color: #3f7d6d; }
+
+#sx-disp-sheet { position: fixed; inset: 0; z-index: 9999; display: none; background: rgba(37,31,33,.42); }
+#sx-disp-sheet.is-on { display: block; }
+#sx-disp-sheet .sx-disp-card {
+  position: absolute; inset-inline: 0; bottom: 0; margin: 0 auto; width: min(620px, 100%);
+  max-height: 90vh; overflow-y: auto; background: #fff; color: #251f21;
+  border-radius: 20px 20px 0 0; padding: 16px 16px 24px; box-shadow: 0 -18px 40px -20px rgba(37,31,33,.6);
+  font-family: system-ui, Segoe UI, Tahoma, 'Noto Naskh Arabic', Arial, sans-serif; font-size: 14px; line-height: 1.6;
+}
+@media (min-width: 720px) {
+  #sx-disp-sheet .sx-disp-card { bottom: auto; top: 50%; transform: translateY(-50%); border-radius: 20px; max-height: 86vh; }
+}
+#sx-disp-sheet .sx-disp-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+#sx-disp-sheet h2 { margin: 0; font-size: 17px; font-weight: 700; }
+#sx-disp-sheet .sx-disp-x { border: none; background: #f4f0ec; color: #585254; width: 34px; height: 34px;
+  border-radius: 10px; font-size: 16px; cursor: pointer; font-family: inherit; }
+#sx-disp-sheet .sx-disp-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+#sx-disp-sheet .sx-disp-tab { flex: 1; padding: 8px 10px; border-radius: 12px; border: 1px solid #e5ded8;
+  background: #fff; color: #585254; font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+#sx-disp-sheet .sx-disp-tab.is-on { background: #eef4f2; border-color: #73a89a; color: #2f5f54; }
+#sx-disp-sheet .sx-disp-empty { padding: 22px 14px; text-align: center; color: #585254; font-size: 12.5px;
+  background: #faf7f5; border: 1px dashed #e5ded8; border-radius: 14px; }
+#sx-disp-sheet .sx-disp-b { border: 1px solid #eee9e5; border-radius: 14px; padding: 11px 12px; margin-bottom: 10px; background: #fff; }
+#sx-disp-sheet .sx-disp-b-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
+#sx-disp-sheet .sx-disp-name { font-size: 13.5px; font-weight: 700; }
+#sx-disp-sheet .sx-disp-meta { font-size: 11.5px; color: #585254; }
+#sx-disp-sheet .sx-disp-route { font-size: 12.5px; font-weight: 600; margin: 3px 0; }
+#sx-disp-sheet .sx-disp-price { color: #2f5f54; font-weight: 700; }
+#sx-disp-sheet .sx-disp-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 20px;
+  font-size: 10.5px; font-weight: 700; background: #f1ece8; color: #585254; white-space: nowrap; }
+#sx-disp-sheet .sx-disp-pill.is-open { background: #fbf0dd; color: #8a6417; }
+#sx-disp-sheet .sx-disp-pill.is-taken { background: #e9f2ef; color: #3f7d6d; }
+#sx-disp-sheet .sx-disp-pill.is-back { background: #fdeceb; color: #c22a34; }
+#sx-disp-sheet .sx-disp-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#sx-disp-sheet .sx-disp-btn { min-height: 34px; padding: 6px 13px; border-radius: 10px; border: 1px solid #d8d2cd;
+  background: #fff; color: #251f21; font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: none;
+  display: inline-flex; align-items: center; gap: 5px; }
+#sx-disp-sheet .sx-disp-btn.is-main { background: #251f21; border-color: #251f21; color: #fff; }
+#sx-disp-sheet .sx-disp-btn.is-wa { background: #e9f7ee; border-color: #25d366; color: #0f7a3d; }
+#sx-disp-sheet .sx-disp-btn.is-quiet { background: #faf7f5; color: #585254; }
+#sx-disp-sheet .sx-disp-btn:disabled { opacity: .45; cursor: default; }
+#sx-disp-sheet .sx-disp-offers { display: flex; flex-direction: column; gap: 5px; margin-top: 8px;
+  background: #faf7f5; border-radius: 10px; padding: 8px; }
+#sx-disp-sheet .sx-disp-offer { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+#sx-disp-sheet .sx-disp-offer-l { display: flex; align-items: center; gap: 6px; min-width: 0; }
+#sx-disp-sheet .sx-disp-offer-l b { font-weight: 700; }
+#sx-disp-sheet .sx-disp-tick { font-size: 13px; }
+#sx-disp-sheet .sx-disp-pick { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 10px; }
+#sx-disp-sheet .sx-disp-pick:nth-child(odd) { background: #faf7f5; }
+#sx-disp-sheet .sx-disp-pick input { width: 18px; height: 18px; }
+#sx-disp-sheet .sx-disp-pick-main { flex: 1; min-width: 0; }
+#sx-disp-sheet .sx-disp-pick-name { font-size: 12.5px; font-weight: 700; }
+#sx-disp-sheet .sx-disp-pick-sub { font-size: 11px; color: #585254; }
+#sx-disp-sheet .sx-disp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 9px 10px; border: 1px solid #eee9e5; border-radius: 12px; margin-bottom: 7px; }
+#sx-disp-sheet .sx-disp-row-main { min-width: 0; }
+#sx-disp-sheet .sx-disp-row-name { font-size: 12.5px; font-weight: 700; }
+#sx-disp-sheet .sx-disp-row-sub { font-size: 11px; color: #585254; }
+#sx-disp-sheet .sx-disp-avail { border: 1px solid #d8d2cd; background: #fff; color: #585254; border-radius: 999px;
+  padding: 4px 10px; font-family: inherit; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+#sx-disp-sheet .sx-disp-avail.is-on { background: #e9f2ef; border-color: #4f9d88; color: #2f5f54; }
+#sx-disp-sheet .sx-disp-form { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+#sx-disp-sheet .sx-disp-in { flex: 1 1 130px; min-width: 0; padding: 8px 10px; border: 1px solid #e2dcd8;
+  border-radius: 10px; font-family: inherit; font-size: 13px; background: #fff; color: #251f21; }
+#sx-disp-sheet .sx-disp-note { font-size: 11.5px; color: #585254; background: #fbf0dd; border-radius: 10px;
+  padding: 8px 10px; margin: 0 0 10px; }
+#sx-disp-sheet .sx-disp-hint { font-size: 11px; color: #8b8582; margin: 4px 0 0; }
+
+</style>
+<script src="office-dispatch.js" defer></script>
 </body>
 </html>
