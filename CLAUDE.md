@@ -30,7 +30,9 @@ Never hardcode Firebase Admin SDK keys or Green API tokens into index.html
 Driver Registration (Nov 2026)
 - Driver self-registration was removed from the app at the owner's request: no signup form, no signup button, no signup code
 - Drivers are added by the admin only (Firebase Console, or the admin panel list which still approves/rejects/deletes existing records)
-- Security rules: the driver role has no access to /bookings (list, single record, or status updates); /drivers can be written by an admin only
+- Security rules: the driver role has no access to /bookings (list, single record, or status updates)
+- /drivers write (Dec 2026): admin can create/update/delete; staff can create and update but not delete (the office team registers drivers). driverIndex is written by admin or staff
+- The office page and the لوحة التوزيع والسواقين panel share one Firebase app named 'office' and one LOCAL-persisted sign-in, so one login covers both and survives a reload, closing the tab and reopening the browser
 - There is no driver-facing screen in the app
 
 Security Hardening (Nov 2026)

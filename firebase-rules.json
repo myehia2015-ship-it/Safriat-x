@@ -44,7 +44,7 @@
       ".read": "auth != null && (root.child('roles').child(auth.uid).val() === 'admin' || root.child('roles').child(auth.uid).val() === 'staff')",
       "$driverId": {
         ".read": "auth != null && (auth.uid === $driverId || root.child('roles').child(auth.uid).val() === 'admin')",
-        ".write": "auth != null && root.child('roles').child(auth.uid).val() === 'admin'"
+        ".write": "auth != null && (root.child('roles').child(auth.uid).val() === 'admin' || (root.child('roles').child(auth.uid).val() === 'staff' && newData.exists()))"
       }
     },
     "driverRequests": {

@@ -153,6 +153,15 @@
     return String(raw || '').replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
       .replace(/[\s\-_.]/g, '').trim();
   }
+  function normPhone(raw) {
+    return String(raw || '')
+      .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); })
+      .trim();
+  }
+  function phoneKey(raw) {
+    return normPhone(raw).replace(/[^\d]/g, '');
+  }
   function plateLabel(p) {
     p = String(p || '');
     if (!p) return '';
@@ -561,9 +570,13 @@
   function fail(err) {
     console.error('[dispatch]', err);
     var msg = String((err && (err.code || err.message)) || err || '');
-    state.err = /permission_denied|PERMISSION_DENIED/.test(msg)
-      ? 'مقدرناش نكتب في الداتابيز: الحساب ده مش admin أو staff، أو قواعد الداتابيز لسه ما اتنشرتش.'
-      : 'حصل خطأ: ' + msg.slice(0, 120);
+    if (/permission_denied|PERMISSION_DENIED/.test(msg)) {
+      state.err = state.role === 'staff'
+        ? 'الداتابيز رفضت الحفظ: حساب staff مسموح له يضيف ويعدّل السواقين بعد ما قواعد الداتابيز تتنشر. لو لسه بتظهر الرسالة دي، القواعد ما اتنشرتش.'
+        : 'مقدرناش نكتب في الداتابيز: الحساب مش admin، أو قواعد الداتابيز لسه ما اتنشرتش.';
+    } else {
+      state.err = 'حصل خطأ: ' + msg.slice(0, 120);
+    }
     render();
   }
 
@@ -623,7 +636,7 @@
     var offEl = document.getElementById('sx-disp-new-office');
     var offPhoneEl = document.getElementById('sx-disp-new-officephone');
     var name = (nameEl && nameEl.value || '').trim();
-    var phone = (phoneEl && phoneEl.value || '').trim();
+    var phone = normPhone(phoneEl && phoneEl.value || '');
     var gov = (govEl && govEl.value || '').trim();
     var carType = (carEl && carEl.value || '').trim();
     var plate = normPlate(plateEl && plateEl.value || '');
@@ -664,8 +677,9 @@
       active: true, tripsDone: 0, availToken: token, createdAt: Date.now()
     };
     updates['avail/' + token] = { driverId: id, name: name };
-    if (phone) {
-      updates['driverIndex/' + String(phone).replace(/[^\d]/g, '')] = { driverId: id, name: name, gov: gov || '' };
+    var key = phoneKey(phone);
+    if (key) {
+      updates['driverIndex/' + key] = { driverId: id, name: name, gov: gov || '' };
     }
     return db.ref().update(updates);
   }
@@ -681,8 +695,8 @@
     updates['drivers/' + id + '/officeName'] = v.officeName || '';
     updates['drivers/' + id + '/officePhone'] = v.officePhone || '';
     if (old.availToken) updates['avail/' + old.availToken + '/name'] = v.name;
-    var oldKey = String(old.phone || '').replace(/[^\d]/g, '');
-    var newKey = String(v.phone || '').replace(/[^\d]/g, '');
+    var oldKey = phoneKey(old.phone);
+    var newKey = phoneKey(v.phone);
     if (oldKey && oldKey !== newKey) updates['driverIndex/' + oldKey] = null;
     if (newKey) updates['driverIndex/' + newKey] = { driverId: id, name: v.name, gov: v.gov || '' };
     return db.ref().update(updates);
@@ -695,7 +709,8 @@
     var updates = {};
     updates['drivers/' + id] = null;
     if (d.availToken) updates['avail/' + d.availToken] = null;
-    if (d.phone) updates['driverIndex/' + String(d.phone).replace(/[^\d]/g, '')] = null;
+    var dKey = phoneKey(d.phone);
+    if (dKey) updates['driverIndex/' + dKey] = null;
     db.ref().update(updates).then(function () { render(); }).catch(fail);
   }
 
@@ -802,12 +817,14 @@
     if (n > 120) return;
     var fb = window.firebase;
     if (!fb || !fb.auth || !fb.database) return setTimeout(function () { boot(n + 1); }, 300);
+    // نفس تطبيق صفحة المقر: جلسة دخول واحدة للصفحة ولوحة التوزيع، محفوظة على الجهاز
     var app = null;
-    try { app = fb.app('sx-dispatch'); } catch (e) {
-      try { app = fb.initializeApp(CONFIG, 'sx-dispatch'); } catch (e2) { return setTimeout(function () { boot(n + 1); }, 300); }
+    try { app = fb.app('office'); } catch (e) {
+      try { app = fb.initializeApp(CONFIG, 'office'); } catch (e2) { return setTimeout(function () { boot(n + 1); }, 300); }
     }
     try {
       auth = fb.auth(app); db = fb.database(app);
+      try { auth.setPersistence(fb.auth.Auth.Persistence.LOCAL); } catch (e3) {}
     } catch (e) { return setTimeout(function () { boot(n + 1); }, 300); }
 
     inject();
