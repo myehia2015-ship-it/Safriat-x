@@ -34,7 +34,7 @@
     role: '', uid: '', email: '', authed: false,
     bookings: {}, dispatch: {}, drivers: {}, avail: {}, offers: {},
     tab: 'dispatch', view: 'list', bookingId: null, picked: {}, forceAll: false,
-    doneBookingIds: {}, returnedIds: {}, err: ''
+    editId: null, draft: {}, doneBookingIds: {}, returnedIds: {}, err: ''
   };
   var db = null, auth = null, started = false, ticker = null;
 
@@ -129,6 +129,8 @@
         name: String(d.name || d.driverName || d.driver || '').trim(),
         phone: String(d.phone || d.driverPhone || '').trim(),
         gov: String(d.gov || d.governorate || '').trim(),
+        carType: String(d.carType || '').trim(),
+        plate: String(d.plate || d.carPlate || '').trim(),
         officeName: String(d.officeName || '').trim(),
         officePhone: String(d.officePhone || '').trim(),
         availToken: String(d.availToken || ''),
@@ -140,6 +142,22 @@
       .sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
   }
   function contactPhone(d) { return d.phone || d.officePhone || ''; }
+  var CAR_TYPES = ['سيدان', '٧', '١٤'];
+  function carLabel(t) {
+    t = String(t || '');
+    if (!t) return '';
+    if (t === 'سيدان') return 'سيدان';
+    return t + ' راكب';
+  }
+  function normPlate(raw) {
+    return String(raw || '').replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\s\-_.]/g, '').trim();
+  }
+  function plateLabel(p) {
+    p = String(p || '');
+    if (!p) return '';
+    return p.replace(/^([^\d]+)(\d+)$/, '$1 $2');
+  }
   function isAvailableToday(d) {
     if (!d.availToken) return false;
     var a = state.avail[d.availToken];
@@ -220,6 +238,13 @@
       if (ev.target === sheet) { closeSheet(); return; }
       onClick(ev);
     });
+    var syncDraft = function (ev) {
+      var el = ev.target;
+      if (!el || !el.id || el.id.indexOf('sx-disp-new-') !== 0) return;
+      state.draft[el.id.slice('sx-disp-new-'.length)] = el.value;
+    };
+    sheet.addEventListener('input', syncDraft);
+    sheet.addEventListener('change', syncDraft);
     document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeSheet(); });
   }
 
@@ -268,6 +293,7 @@
 
   function viewMain() {
     var head = '<div class="sx-disp-head"><h2>التوزيع والسواقين</h2>' +
+      '<button class="sx-disp-x" data-act="logout" title="تسجيل الخروج" style="width:auto;padding:0 10px;font-size:11px">خروج</button>' +
       '<button class="sx-disp-x" data-act="close" aria-label="قفل">✕</button></div>' +
       (state.err ? '<p class="sx-disp-note">' + esc(state.err) + '</p>' : '') +
       '<div class="sx-disp-tabs">' +
@@ -342,7 +368,8 @@
     var pool = c.pool.slice(0, 8);
     var rows = pool.map(function (d) {
       var on = state.picked[d.id] ? ' checked' : '';
-      var sub = [d.gov || 'محافظة مش محددة', contactPhone(d) || 'بدون رقم',
+      var sub = [d.gov || 'محافظة مش محددة', carLabel(d.carType) || 'نوع العربية مش مسجل',
+        d.plate ? 'لوحة ' + plateLabel(d.plate) : '', contactPhone(d) || 'بدون رقم',
         d.officeName ? 'مكتب: ' + d.officeName : '', d.tripsDone ? d.tripsDone + ' مشوار' : '',
         isAvailableToday(d) ? 'متاح النهاردة' : 'مش معلّم إتاحة'].filter(Boolean).join(' • ');
       return '<label class="sx-disp-pick"><input type="checkbox" data-act="pick" data-id="' + esc(d.id) + '"' + on + '>' +
@@ -386,36 +413,55 @@
 
   function viewDrivers() {
     var list = driversList();
+    var ed = state.editId ? (state.drivers[state.editId] || {}) : null;
     var rows = list.map(function (d) {
       var on = isAvailableToday(d);
       var wa = waLink(contactPhone(d), availText(d));
+      var car = [carLabel(d.carType), d.plate ? 'لوحة ' + plateLabel(d.plate) : ''].filter(Boolean).join(' • ');
       return '<div class="sx-disp-row">' +
         '<div class="sx-disp-row-main">' +
           '<div class="sx-disp-row-name">' + esc(d.name) + (d.demo ? ' <span class="sx-disp-pill">تجربة</span>' : '') + '</div>' +
-          '<div class="sx-disp-row-sub">' + esc(d.gov || 'محافظة مش محددة') + ' • ' + esc(contactPhone(d) || 'بدون رقم') +
+          '<div class="sx-disp-row-sub">' + esc(d.gov || 'محافظة مش محددة') + ' • ' + esc(car || 'العربية مش مسجلة') + '</div>' +
+          '<div class="sx-disp-row-sub">' + esc(contactPhone(d) || 'بدون رقم') +
             (d.officeName ? ' • مكتب: ' + esc(d.officeName) : '') + ' • ' + d.tripsDone + ' مشوار</div>' +
         '</div>' +
         '<button class="sx-disp-avail' + (on ? ' is-on' : '') + '" data-act="avail" data-id="' + esc(d.id) + '">' +
           (on ? '✅ متاح النهاردة' : 'مش متاح') + '</button>' +
         (wa ? '<a class="sx-disp-btn is-wa" href="' + esc(wa) + '" target="_blank" rel="noopener" title="لينك الإتاحة">واتساب</a>' : '') +
+        '<button class="sx-disp-btn is-quiet" data-act="edit" data-id="' + esc(d.id) + '" title="تعديل">✏️</button>' +
         '<button class="sx-disp-btn is-quiet" data-act="del" data-id="' + esc(d.id) + '" title="حذف">🗑️</button>' +
       '</div>';
     }).join('');
 
-    var govOpts = GOVS.map(function (g) { return '<option value="' + esc(g) + '">' + esc(g) + '</option>'; }).join('');
-    return '<div class="sx-disp-form">' +
-        '<input class="sx-disp-in" id="sx-disp-new-name" placeholder="اسم السواق أو المكتب" autocomplete="off">' +
-        '<input class="sx-disp-in" id="sx-disp-new-phone" placeholder="رقمه 01xxxxxxxxx" inputmode="tel" autocomplete="off">' +
+    var curGov = String(state.draft.gov || '');
+    var curCar = String(state.draft.car || '');
+    var govOpts = GOVS.map(function (g) {
+      var sel = curGov === g ? ' selected' : '';
+      return '<option value="' + esc(g) + '"' + sel + '>' + esc(g) + '</option>';
+    }).join('');
+    var carOpts = CAR_TYPES.map(function (c) {
+      var sel = curCar === c ? ' selected' : '';
+      return '<option value="' + esc(c) + '"' + sel + '>' + esc(carLabel(c)) + '</option>';
+    }).join('');
+    var v = function (k) { return esc(state.draft[k] || ''); };
+    return (ed ? '<p class="sx-disp-note">بتعدل بيانات ' + esc(ed.name || 'السواق') + '. اعدّل واحفظ، أو إلغاء.</p>' : '') +
+      '<div class="sx-disp-form">' +
+        '<input class="sx-disp-in" id="sx-disp-new-name" placeholder="اسم السواق أو المكتب" autocomplete="off" value="' + v('name') + '">' +
+        '<input class="sx-disp-in" id="sx-disp-new-phone" placeholder="رقمه 01xxxxxxxxx" inputmode="tel" autocomplete="off" value="' + v('phone') + '">' +
         '<select class="sx-disp-in" id="sx-disp-new-gov"><option value="">محافظة القاعدة</option>' + govOpts + '</select>' +
       '</div>' +
       '<div class="sx-disp-form">' +
-        '<input class="sx-disp-in" id="sx-disp-new-office" placeholder="اسم المكتب (اختياري)" autocomplete="off">' +
-        '<input class="sx-disp-in" id="sx-disp-new-officephone" placeholder="رقم المكتب (اختياري)" inputmode="tel" autocomplete="off">' +
-        '<button class="sx-disp-btn is-main" data-act="add">ضيف</button>' +
+        '<select class="sx-disp-in" id="sx-disp-new-car"><option value="">نوع العربية</option>' + carOpts + '</select>' +
+        '<input class="sx-disp-in" id="sx-disp-new-plate" placeholder="رقم اللوحة" autocomplete="off" value="' + v('plate') + '">' +
+        '<input class="sx-disp-in" id="sx-disp-new-office" placeholder="اسم المكتب (اختياري)" autocomplete="off" value="' + v('office') + '">' +
+        '<input class="sx-disp-in" id="sx-disp-new-officephone" placeholder="رقم المكتب (اختياري)" inputmode="tel" autocomplete="off" value="' + v('officephone') + '">' +
+      '</div>' +
+      '<div class="sx-disp-form">' +
+        '<button class="sx-disp-btn is-main" data-act="add">' + (ed ? 'احفظ التعديل' : 'ضيف السواق') + '</button>' +
+        (ed ? '<button class="sx-disp-btn is-quiet" data-act="edit-cancel">إلغاء</button>' : '') +
       '</div>' +
       (rows || '<div class="sx-disp-empty">السجل فاضي. ضيف أول سواق من الفورم فوق.</div>') +
-      '<p class="sx-disp-hint">زر «متاح» بيعلمه متاح النهاردة. زر واتساب بيبعتله لينك يعلّم نفسه منه في أي وقت.</p>' +
-      '<div class="sx-disp-acts"><button class="sx-disp-btn is-quiet" data-act="demo">ضيف 3 سواقين تجربة</button></div>';
+      '<p class="sx-disp-hint">نوع العربية (سيدان / ٧ / ١٤) ورقم اللوحة أساسيين لأن السعر حسب العربية. زر «متاح» بيعلمه متاح النهاردة، وزر واتساب بيبعتله لينك يعلّم نفسه منه.</p>';
   }
 
   function updateTicks() {
@@ -438,6 +484,11 @@
     var id = t.getAttribute('data-id');
 
     if (act === 'close') return closeSheet();
+    if (act === 'logout') {
+      if (!window.confirm('تسجيل الخروج من المقر على الجهاز ده؟')) return;
+      auth.signOut().catch(function () {});
+      return;
+    }
     if (act === 'login') return doLogin();
     if (act === 'tab') { state.tab = id; state.view = 'list'; state.err = ''; return render(); }
     if (act === 'back') { state.view = 'list'; state.bookingId = null; state.picked = {}; state.forceAll = false; return render(); }
@@ -467,10 +518,21 @@
     }
     if (act === 'send') return sendOffers(id);
     if (act === 'cancel') return cancelDispatch(id);
-    if (act === 'add') return addDriverFromForm();
+    if (act === 'add') return saveDriverFromForm();
+    if (act === 'edit') {
+      var rec = state.drivers[id] || {};
+      state.editId = id;
+      state.draft = {
+        name: String(rec.name || ''), phone: String(rec.phone || ''), gov: String(rec.gov || ''),
+        car: String(rec.carType || ''), plate: String(rec.plate || ''),
+        office: String(rec.officeName || ''), officephone: String(rec.officePhone || '')
+      };
+      state.err = '';
+      return render();
+    }
+    if (act === 'edit-cancel') { state.editId = null; state.draft = {}; state.err = ''; return render(); }
     if (act === 'del') return deleteDriver(id);
     if (act === 'avail') return toggleAvail(id);
-    if (act === 'demo') return addDemoDrivers();
   }
 
   function doLogin() {
@@ -482,7 +544,7 @@
     state.err = ''; state.email = email;
     var btn = document.querySelector('#sx-disp-card [data-act="login"]');
     if (btn) { btn.disabled = true; btn.textContent = '⏳ جاري الدخول...'; }
-    auth.setPersistence(firebase.auth.Auth.Persistence.SESSION)
+    auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL)
       .catch(function () {})
       .then(function () { return auth.signInWithEmailAndPassword(email, pass); })
       .then(function () {
@@ -552,36 +614,54 @@
     db.ref().update(updates).then(function () { render(); }).catch(fail);
   }
 
-  function addDriverFromForm() {
+  function saveDriverFromForm() {
     var nameEl = document.getElementById('sx-disp-new-name');
     var phoneEl = document.getElementById('sx-disp-new-phone');
     var govEl = document.getElementById('sx-disp-new-gov');
+    var carEl = document.getElementById('sx-disp-new-car');
+    var plateEl = document.getElementById('sx-disp-new-plate');
     var offEl = document.getElementById('sx-disp-new-office');
     var offPhoneEl = document.getElementById('sx-disp-new-officephone');
     var name = (nameEl && nameEl.value || '').trim();
     var phone = (phoneEl && phoneEl.value || '').trim();
     var gov = (govEl && govEl.value || '').trim();
+    var carType = (carEl && carEl.value || '').trim();
+    var plate = normPlate(plateEl && plateEl.value || '');
     var officeName = (offEl && offEl.value || '').trim();
     var officePhone = (offPhoneEl && offPhoneEl.value || '').trim();
+    state.draft = {
+      name: name, phone: phone, gov: gov, car: carType,
+      plate: plateEl ? plateEl.value : '', office: officeName, officephone: officePhone
+    };
     if (!name) { state.err = 'اكتب اسم السواق.'; return render(); }
     if (!phone && !officePhone) { state.err = 'اكتب رقم السواق أو رقم المكتب.'; return render(); }
     if (!gov) { state.err = 'اختار محافظة قاعدة السواق.'; return render(); }
-    addDriver(name, phone, gov, officeName, officePhone, false).then(function () {
-      [nameEl, phoneEl, offEl, offPhoneEl].forEach(function (el) { if (el) el.value = ''; });
+    if (CAR_TYPES.indexOf(carType) < 0) { state.err = 'اختار نوع العربية: سيدان أو ٧ أو ١٤.'; return render(); }
+    if (plate.length < 4) { state.err = 'رقم اللوحة ناقص — اكتب أرقام وحروف اللوحة.'; return render(); }
+    var editingId = state.editId;
+    var p = editingId
+      ? updateDriver(editingId, { name: name, phone: phone, gov: gov, carType: carType, plate: plate, officeName: officeName, officePhone: officePhone })
+      : addDriver(name, phone, gov, carType, plate, officeName, officePhone);
+    p.then(function () {
+      [nameEl, phoneEl, offEl, offPhoneEl, plateEl].forEach(function (el) { if (el) el.value = ''; });
       if (govEl) govEl.value = '';
+      if (carEl) carEl.value = '';
+      state.editId = null;
+      state.draft = {};
       state.err = '';
       render();
     }).catch(fail);
   }
 
-  function addDriver(name, phone, gov, officeName, officePhone, demo) {
+  function addDriver(name, phone, gov, carType, plate, officeName, officePhone) {
     var id = String(Date.now()) + String(Math.floor(Math.random() * 900) + 100);
     var token = randKey();
     var updates = {};
     updates['drivers/' + id] = {
       id: Number(id), name: name, phone: phone || '', gov: gov || '',
+      carType: carType || '', plate: plate || '',
       officeName: officeName || '', officePhone: officePhone || '',
-      active: true, tripsDone: 0, availToken: token, createdAt: Date.now(), demo: !!demo
+      active: true, tripsDone: 0, availToken: token, createdAt: Date.now()
     };
     updates['avail/' + token] = { driverId: id, name: name };
     if (phone) {
@@ -590,20 +670,28 @@
     return db.ref().update(updates);
   }
 
-  function addDemoDrivers() {
-    var demos = [
-      { name: 'سواق تجربة ١', gov: 'القاهرة' },
-      { name: 'سواق تجربة ٢', gov: 'القاهرة' },
-      { name: 'سواق تجربة ٣', gov: 'الإسكندرية' }
-    ];
-    var chain = Promise.resolve();
-    demos.forEach(function (d) { chain = chain.then(function () { return addDriver(d.name, '', d.gov, '', '', true); }); });
-    chain.then(function () { state.err = ''; render(); }).catch(fail);
+  function updateDriver(id, v) {
+    var old = state.drivers[id] || {};
+    var updates = {};
+    updates['drivers/' + id + '/name'] = v.name;
+    updates['drivers/' + id + '/phone'] = v.phone || '';
+    updates['drivers/' + id + '/gov'] = v.gov;
+    updates['drivers/' + id + '/carType'] = v.carType;
+    updates['drivers/' + id + '/plate'] = v.plate;
+    updates['drivers/' + id + '/officeName'] = v.officeName || '';
+    updates['drivers/' + id + '/officePhone'] = v.officePhone || '';
+    if (old.availToken) updates['avail/' + old.availToken + '/name'] = v.name;
+    var oldKey = String(old.phone || '').replace(/[^\d]/g, '');
+    var newKey = String(v.phone || '').replace(/[^\d]/g, '');
+    if (oldKey && oldKey !== newKey) updates['driverIndex/' + oldKey] = null;
+    if (newKey) updates['driverIndex/' + newKey] = { driverId: id, name: v.name, gov: v.gov || '' };
+    return db.ref().update(updates);
   }
 
   function deleteDriver(id) {
     var d = state.drivers[id] || {};
     if (!window.confirm('تحذف ' + (d.name || 'السواق') + ' من السجل؟')) return;
+    if (state.editId === id) state.editId = null;
     var updates = {};
     updates['drivers/' + id] = null;
     if (d.availToken) updates['avail/' + d.availToken] = null;
