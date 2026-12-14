@@ -3,7 +3,7 @@
    - كل موظف في ملف لوحده (office-agent-t.js ...) وبيسجل نفسه هنا
    - كل موظف ليه لوج في /agents/{id}/log و حالة في /agents/{id}/status
    - الإطار بيدوّر كل موظف على فترته، وبيوريهم في لوحة «الفريق» جوه المقر
-   - نفس جلسة الدخول بتاعة لوحة التوزيع (app اسمها sx-dispatch)
+   - بتستخدم نفس جلسة صفحة المقر (app اسمها office) عشان مفيش دخول تاني
    ===================================================================== */
 (function () {
   'use strict';
@@ -228,9 +228,19 @@
     if (n > 120) return;
     var fb = window.firebase;
     if (!fb || !fb.auth || !fb.database) return setTimeout(function () { boot(n + 1); }, 300);
+    // نفس جلسة صفحة المقر: التطبيق اللي الصفحة نفسها بتستخدمه اسمه office.
+    // لو مش موجود (نسخة قديمة من الصفحة) بنرجع لـ sx-dispatch.
     var app = null;
-    try { app = fb.app('sx-dispatch'); } catch (e) {
-      try { app = fb.initializeApp(CONFIG_OK, 'sx-dispatch'); } catch (e2) { return setTimeout(function () { boot(n + 1); }, 300); }
+    var apps = fb.apps || [];
+    for (var i = 0; i < apps.length; i++) {
+      if (apps[i] && apps[i].name === 'office') { app = apps[i]; break; }
+    }
+    if (!app) {
+      try { app = fb.app('office'); } catch (e) {
+        try { app = fb.app('sx-dispatch'); } catch (e2) {
+          try { app = fb.initializeApp(CONFIG_OK, 'office'); } catch (e3) { return setTimeout(function () { boot(n + 1); }, 300); }
+        }
+      }
     }
     try { state.auth = fb.auth(app); state.db = fb.database(app); }
     catch (e) { return setTimeout(function () { boot(n + 1); }, 300); }
