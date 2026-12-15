@@ -264,6 +264,8 @@ const CAR_RATES = {
   '7 ركاب':   { short: 10,  long: 10 },
   '14 راكب':  { short: 16,  long: 16 },
 };
+// الحد الأدنى لأي رحلة جوه نفس المحافظة (نقطة الالتقاء ونقطة الإنزال في نفس المحافظة)
+let SAME_GOV_MIN_PRICE = 500; // ممكن تتغير من /settings
 
 // Init main map (MapLibre GL + OpenFreeMap - مجاني، من غير مفتاح ولا حساب)
 let mapInitStarted = false;
@@ -852,12 +854,13 @@ function autoCalcPrice() {
     }
   }
   if (km === 0) {
+    // نفس النقطة: مينفعش تطلع صفر — بتاخد الحد الأدنى لنفس المحافظة
     priceCard.style.display = 'block';
     document.getElementById('km-display').textContent = '0 كم';
-    document.getElementById('price-est').textContent = '0 ج.م';
+    document.getElementById('price-est').textContent = SAME_GOV_MIN_PRICE.toLocaleString() + ' ج.م';
     document.getElementById('time-display').textContent = '0 دقيقة';
-    document.getElementById('price-detail').textContent = 'نفس المحافظة';
-    lastComputedPriceValue = 0;
+    document.getElementById('price-detail').textContent = 'نفس المحافظة — الحد الأدنى ' + SAME_GOV_MIN_PRICE.toLocaleString() + ' ج.م';
+    lastComputedPriceValue = SAME_GOV_MIN_PRICE;
     return;
   }
   // سعر الكيلو حسب نوع العربية والمسافة: السيدان فوق 300 كم بينزل لـ7 ج.م/كم على الرحلة كلها
@@ -865,8 +868,14 @@ function autoCalcPrice() {
   const rateDef = CAR_RATES[selectedRateKey] || CAR_RATES[selectedCarType];
   const rate = km > LONG_TRIP_KM ? rateDef.long : rateDef.short;
   let total = Math.round(km * rate);
+  const sameGov = govOf(from) === govOf(to);
   if (isAirportRoute(from, to)) {
-    total = Math.max(total, AIRPORT_MIN_PRICE);
+    // جوه نفس محافظة المطار: الحد الأدنى 500. من/إلى محافظة تانية: 800
+    total = Math.max(total, sameGov ? SAME_GOV_MIN_PRICE : AIRPORT_MIN_PRICE);
+  }
+  // أي رحلة جوه نفس المحافظة سعرها ميقلش عن الحد الأدنى
+  if (sameGov) {
+    total = Math.max(total, SAME_GOV_MIN_PRICE);
   }
   const mins = Math.round(km * 0.8); // 0.8 دقيقة/كم ≈ 75 كم/س، أقرب للواقع من 1.2 (القاهرة-إسكندرية ~3 ساعات)
   priceCard.style.display = 'block';
@@ -879,6 +888,11 @@ function autoCalcPrice() {
 
 // أي رحلة من/إلى مطار سعرها ميقلش عن الحد الأدنى ده حتى لو السعر بالكيلومتر طلع أقل
 const AIRPORT_NAMES = ['مطار القاهرة', 'مطار سفنكس', 'مطار برج العرب'];
+// كل مطار تابع لمحافظة — بيحدد الحد الأدنى بس، مش المسافة
+const AIRPORT_GOV = { 'مطار القاهرة': 'القاهرة', 'مطار سفنكس': 'الجيزة', 'مطار برج العرب': 'الإسكندرية' };
+function govOf(name) {
+  return AIRPORT_GOV[name] || priceKey(name);
+}
 let AIRPORT_MIN_PRICE = 800; // ممكن تتغير من /settings
 function isAirportRoute(from, to) {
   return AIRPORT_NAMES.includes(from) || AIRPORT_NAMES.includes(to);
