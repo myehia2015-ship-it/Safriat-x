@@ -160,6 +160,10 @@
     'font-weight:700;border:1px solid #e2dcd8;background:#faf7f5;color:#251f21}',
     '.sxb-btn.is-call{background:#eef6f3;border-color:#73a89a;color:#2f6b5c}',
     '.sxb-btn.is-wa{background:#e9f7ee;border-color:#25d366;color:#0f7a3d}',
+    '.sxb-draft{margin-top:10px;border:1px dashed #cfe0d9;background:#f4f9f7;border-radius:12px;padding:10px}',
+    '.sxb-draft-h{font-size:11.5px;font-weight:800;color:#2f6b5c;margin-bottom:6px}',
+    '.sxb-draft-t{white-space:pre-line;font-size:12.5px;color:#251f21;line-height:1.75}',
+    '.sxb-draft .sxb-btn{margin-top:8px;background:#eef6f3;border-color:#73a89a;color:#2f6b5c;width:100%}',
     '.sxb-open{display:block;width:100%;text-align:inherit;background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer}',
     '.sxb-empty{background:#fff;border:1px dashed #e2dcd8;border-radius:16px;padding:26px 16px;text-align:center;color:#585254;font-size:13px}',
     '.sxb-login{background:#fff;border:1px solid #e8e2de;border-radius:16px;padding:16px}',
@@ -296,7 +300,12 @@
       }
       more = '<div class="sxb-more">' + rowsHtml.join('') +
         (tel ? '<div class="sxb-row"><span>رقم العميل</span><span dir="ltr">' + esc(tel) + '</span></div>' : '') +
-        (acts.length ? '<div class="sxb-acts">' + acts.join('') + '</div>' : '') + '</div>';
+        (acts.length ? '<div class="sxb-acts">' + acts.join('') + '</div>' : '') +
+        (b.replyDraft && b.replyDraft.text
+          ? '<div class="sxb-draft"><div class="sxb-draft-h">رد جاهز من U</div>' +
+            '<div class="sxb-draft-t">' + esc(b.replyDraft.text) + '</div>' +
+            '<button type="button" class="sxb-btn" data-act="copy" data-id="' + esc(b.__key) + '">انسخ الرد</button></div>'
+          : '') + '</div>';
     }
 
     return '<article class="sxb-card" data-id="' + esc(b.__key) + '">' +
@@ -314,6 +323,29 @@
       state.openId = state.openId === id ? '' : id;
       return render();
     }
+    if (act === 'copy') {
+      var bk = (state.bookings || {})[id] || {};
+      var txt = (bk.replyDraft && bk.replyDraft.text) || '';
+      if (!txt) return;
+      copyText(txt);
+      t.textContent = 'اتنسخ ✅';
+      setTimeout(function () { t.textContent = 'انسخ الرد'; }, 2000);
+      return;
+    }
+  }
+
+  function copyText(txt) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt); return; }
+    } catch (e) {}
+    var ta = document.createElement('textarea');
+    ta.value = txt;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (e2) {}
+    document.body.removeChild(ta);
   }
 
   function doLogin() {
