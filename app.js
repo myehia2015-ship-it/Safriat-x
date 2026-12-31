@@ -1696,6 +1696,69 @@ function confirmBooking() {
   });
 }
 
+// ====== تأكيد الحجز للعميل + حفظ بياناته على الجهاز ======
+// رقم الدعم بالصيغة اللي بتظهر للعميل (11 رقم محلي)
+function supportPhoneLocal() {
+  return '0' + SUPPORT_WHATSAPP_NUMBER.replace(/^20/, '');
+}
+
+// تاريخ ووقت المشوار بصيغة عربية مفهومة: "الجمعة 2 يناير - 7:30 م"
+function bookingDateTimeText(booking) {
+  try {
+    const d = new Date(booking.tripDate + 'T' + booking.tripTime);
+    if (isNaN(d.getTime())) return (booking.tripDate || '') + ' - ' + (booking.tripTime || '');
+    const day = d.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
+    return day + ' - ' + (booking.tripTime || '');
+  } catch (e) {
+    return (booking.tripDate || '') + ' - ' + (booking.tripTime || '');
+  }
+}
+
+// شاشة التأكيد: بتوري رقم الحجز والرحلة والموعد والرقم، وبتقول للعميل اللي جاي
+function showBookingConfirmation(booking) {
+  const set = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = (val === undefined || val === null || val === '') ? '—' : String(val);
+  };
+  set('success-id', booking.id);
+  set('success-route', (booking.from || '') + ' ← ' + (booking.to || ''));
+  set('success-datetime', bookingDateTimeText(booking));
+  set('success-car', booking.car);
+  set('success-price', booking.price);
+  set('success-phone', booking.phone);
+  set('success-payment', booking.paymentMethod);
+
+  let msg = 'هنكلمك على ' + booking.phone + ' لتأكيد المشوار مع السواق.';
+  if (booking.paymentMethod && booking.paymentMethod !== 'كاش') {
+    msg += ' حوّل ' + booking.paymentMethod + ' وابعت صورة التحويل على واتساب ' + supportPhoneLocal() + '.';
+  }
+  msg += ' لو عايز تعدل أو تلغي، كلمنا على واتساب ' + supportPhoneLocal() + '.';
+  set('success-msg', msg);
+
+  const modal = document.getElementById('booking-success-modal');
+  if (modal) {
+    modal.classList.add('visible');
+    // على الموبايل الصغير الشاشة تبدأ من فوق عشان التفاصيل تبان
+    const card = modal.querySelector('.success-card');
+    if (card) card.scrollTop = 0;
+  }
+}
+
+// بعد أول حجز: الاسم والرقم بيتحفظوا على الجهاز، فلو رجع تاني من نفس الموبايل بيلاقيهم متعبّيين
+// وبيتبعتوا كمان لسجل العملاء على السيرفر (/customers) مع نفس صورة البروفايل لو موجودة
+function rememberBookingClient(name, phone) {
+  try {
+    const old = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null') || {};
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ name: name, phone: phone, photo: old.photo || '' }));
+    if (typeof loadProfile === 'function') loadProfile();
+  } catch (e) {
+    console.error('remember booking client error:', e);
+  }
+  try { pushCustomerProfile({ name: name, phone: phone }); } catch (e) {
+    console.error('customer profile push error:', e);
+  }
+}
+
 function submitBooking(name, phoneClean, pickupAddress, tripDate, tripTime) {
   if (!pendingBookingId) pendingBookingId = Date.now(); // نفس الرقم لو كرر المحاولة، عشان الحجز ميتكررش
   const booking = {
@@ -1740,10 +1803,8 @@ function submitBooking(name, phoneClean, pickupAddress, tripDate, tripTime) {
       document.getElementById('client-name').value = '';
       document.getElementById('client-phone').value = '';
       document.getElementById('client-pickup-address').value = '';
-      document.getElementById('success-msg').textContent =
-        `هيتم التواصل معك على ${phoneClean} لتأكيد تفاصيل رحلتك. الدفع: ${booking.paymentMethod}.` +
-        (booking.paymentMethod === 'كاش' ? '' : ' ابعت صورة التحويل على واتساب 01012486602');
-      document.getElementById('booking-success-modal').classList.add('visible');
+      rememberBookingClient(name, phoneClean); // الاسم والرقم يتحفظوا على الجهاز + سجل العملاء على السيرفر
+      showBookingConfirmation(booking);        // شاشة تأكيد فيها رقم الحجز والرحلة والموعد والرقم
       // تنبيه واتساب للمالك عبر Pipedream - مش حرج لو فشل، الحجز نفسه اتحفظ بالفعل
       notifyNewBooking(booking);
     } catch (err) {
@@ -2142,7 +2203,7 @@ function deleteDriver(id) {
 // ========== الملف الشخصي المحلي (اسم ورقم المستخدم، محفوظين على الجهاز) ==========
 const PROFILE_KEY = 'safariat_profile';
 // رقم واتساب الدعم الفني - غيّره لرقمك الحقيقي (بصيغة دولية بدون + أو أصفار، مثال: 201001234567)
-const SUPPORT_WHATSAPP_NUMBER = '201012486602';
+const SUPPORT_WHATSAPP_NUMBER = '201098403012';
 
 // صورة افتراضية (أيقونة شخص) - والعميل يقدر يبدلها بصورته، بتتحفظ على جهازه فقط
 const DEFAULT_AVATAR = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#cfd8e3"/><circle cx="32" cy="24" r="11" fill="#fff"/><path d="M10 64c0-14 10-23 22-23s22 9 22 23z" fill="#fff"/></svg>');
