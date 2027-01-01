@@ -59,6 +59,13 @@ Caching (Dec 2026)
 - sw.js: Cache First for the app shell, Firebase requests always go to the network and are never cached, offline Arabic fallback page, old caches deleted in activate
 - Manual clear: sxCacheClear() and sxCacheInfo() in the console; for the SW cache: caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k))))
 
+Booking Confirmation & Device Save (Dec 2026)
+- After a booking saves, `showBookingConfirmation(booking)` fills the success modal (`#booking-success-modal`): booking id, route (from ← to), date+time in Arabic, car, price, phone, payment method, plus what happens next and the support WhatsApp number
+- `rememberBookingClient(name, phone)` runs on every successful booking: it writes name+phone to localStorage `safariat_profile` (keeping the saved photo) so `openClientModal()` pre-fills them next time on the same device, and pushes the same name+phone to `/customers/{phone}` through `pushCustomerProfile`
+- Never clear `safariat_profile` on a successful booking; the only place it is removed is `logoutUser()`
+- The success modal card scrolls (`max-height: 88vh`) because it holds the detail rows on small phones
+- SUPPORT_WHATSAPP_NUMBER is the business number 01098403012 (shown to customers as 0 + the number without the 20 prefix)
+
 Driver Dispatch (Dec 2026) — التوزيع بالسواقين
 - Register lives in `/drivers/{id}`: name, phone, gov (محافظة القاعدة), officeName/officePhone (لو الرقم لمكتب بيوفر عربيات), active, tripsDone, availToken
 - Availability for the day: `/avail/{availToken}/date = YYYY-MM-DD` (Cairo). السواق بيعلم نفسه متاح من لينك شخصي `/?driver=<id>&t=<token>`؛ المكتب يقدر يعلّمها كمان من زر «متاح»
